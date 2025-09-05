@@ -1,4 +1,4 @@
-# Food Recipes Website
+# Beautiful Plate Recipe Website
 
 ## Overview
 The **Food Recipes** project is a web application that allows users to browse, share, and manage food recipes. It provides an interactive and visually appealing platform where users can explore various recipes, filter by categories or ingredients, and even purchase premium recipes.
