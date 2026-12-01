@@ -1,6 +1,6 @@
 module food-recipe
 
-go 1.22.5
+go 1.25
 
 require (
 	firebase.google.com/go/v4 v4.15.2

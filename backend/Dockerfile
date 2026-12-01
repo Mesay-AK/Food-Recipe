@@ -10,7 +10,7 @@ RUN go mod download
 COPY . .
 
 # CGO_ENABLED=0 gives a static binary; a glibc-linked one fails to start on alpine (musl).
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 
 FROM alpine:3.21
