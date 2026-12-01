@@ -17,6 +17,10 @@ const minSecretLen = 32
 type Config struct {
 	Port string
 
+	// IPs/CIDRs of reverse proxies whose X-Forwarded-For header may be trusted. Empty
+	// (the default) means client IPs always come from the TCP connection.
+	TrustedProxies []string
+
 	JWTSecret        string
 	JWTRefreshSecret string
 
@@ -50,6 +54,7 @@ func Load() (*Config, error) {
 func loadFrom(get func(string) string) (*Config, error) {
 	c := &Config{
 		Port:                    orDefault(get("BACKEND_PORT"), "8081"),
+		TrustedProxies:          splitList(get("TRUSTED_PROXIES")),
 		JWTSecret:               get("JWT_SECRET"),
 		JWTRefreshSecret:        get("JWT_REFRESH_SECRET"),
 		HasuraEndpoint:          get("HASURA_GRAPHQL_ENDPOINT"),
@@ -125,4 +130,14 @@ func orDefault(v, d string) string {
 		return d
 	}
 	return v
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

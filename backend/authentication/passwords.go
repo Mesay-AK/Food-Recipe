@@ -14,7 +14,7 @@ const resetTokenTTL = time.Hour
 // ForgotPassword emails a single-use reset link. Unknown emails return nil so the
 // caller cannot be used to discover which addresses are registered.
 func ForgotPassword(email models.Email) error {
-	user, err := database.GetUserByEmail(email.Email)
+	user, err := database.GetUserByEmail(models.NormalizeEmail(email.Email))
 	if errors.Is(err, database.ErrUserNotFound) {
 		return nil
 	}
@@ -48,5 +48,5 @@ func ResetPassword(requestData models.ResetrequestData) error {
 	if err := database.UpdateUserPassword(userID, hashedPassword); err != nil {
 		return err
 	}
-	return database.RemoveOldRefreshTokens(userID)
+	return database.RevokeAllRefreshTokens(userID)
 }

@@ -1,52 +1,37 @@
 package authentication
 
 import (
-	"fmt"
+	"errors"
+
 	"food-recipe/database"
 	"food-recipe/handler"
-	"net/http"
-	"time"
+	"food-recipe/models"
 )
 
-func LoginUser(email, password string, w http.ResponseWriter) (string, string, error) {
-	user, err := database.GetUserByEmail(email)
+// ErrInvalidCredentials is returned for both unknown email and wrong password so the
+// response can't be used to discover which emails are registered.
+var ErrInvalidCredentials = errors.New("invalid email or password")
+
+// dummyHash is verified when the user doesn't exist so that response time doesn't
+// reveal it either.
+var dummyHash, _ = handler.HashPassword("dummy-password-for-timing")
+
+func LoginUser(email, password string) (accessToken, refreshToken string, err error) {
+	user, err := database.GetUserByEmail(models.NormalizeEmail(email))
+	if errors.Is(err, database.ErrUserNotFound) {
+		_ = handler.VerifyPassword(password, dummyHash)
+		return "", "", ErrInvalidCredentials
+	}
 	if err != nil {
-		return "", "", fmt.Errorf("user not found")
+		return "", "", err // infrastructure failure, not the caller's fault
 	}
 
-	err = handler.VerifyPassword(password, user.Password)
-	if err != nil {
-		return "", "", fmt.Errorf("incorrect password")
+	if err := handler.VerifyPassword(password, user.Password); err != nil {
+		return "", "", ErrInvalidCredentials
 	}
-
-	allowedRoles := []string{"user"}
-	if user.Role == "admin" {
-		allowedRoles = append(allowedRoles, "admin")
-	}
-
-	accessToken, err := handler.GenerateJWT(24*time.Hour, false, user.Name, user.ID, user.Email, user.Role, allowedRoles)
-	if err != nil {
-		return "", "", fmt.Errorf("failed to generate access token: %w", err)
-	}
-
-	refreshToken, err := handler.GenerateJWT(7*24*time.Hour, true, user.Name, user.ID, user.Email, user.Role, allowedRoles)
-	if err != nil {
-		return "", "", fmt.Errorf("failed to generate refresh token: %w", err)
-	}
-
-	err = database.StoreRefreshToken(user.ID, refreshToken)
-	if err != nil {
-		return "", "", err
-	}
-
-	return accessToken, refreshToken, nil
+	return issueSession(user)
 }
 
 func Logout(refreshToken string) error {
-
-	err := database.DeleteRefreshToken(refreshToken)
-	if err != nil {
-		return err
-	}
-	return nil
+	return database.DeleteRefreshToken(handler.HashToken(refreshToken))
 }

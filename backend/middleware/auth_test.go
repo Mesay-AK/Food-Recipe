@@ -10,8 +10,8 @@ import (
 	"food-recipe/config"
 	"food-recipe/handler"
 
-	"github.com/dgrijalva/jwt-go"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 func setup(t *testing.T) *gin.Engine {
@@ -43,7 +43,7 @@ func TestRequireAuth(t *testing.T) {
 	}
 	refresh, _ := handler.GenerateJWT(time.Minute, true, "n", "user-1", "e@x.co", "user", []string{"user"})
 	expired, _ := handler.GenerateJWT(-time.Minute, false, "n", "user-1", "e@x.co", "user", []string{"user"})
-	none := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.MapClaims{"exp": time.Now().Add(time.Hour).Unix()})
+	none := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.MapClaims{"exp": time.Now().Add(time.Hour).Unix(), "iss": "hasura-auth"})
 	noneTok, _ := none.SignedString(jwt.UnsafeAllowNoneSignatureType)
 
 	cases := []struct {

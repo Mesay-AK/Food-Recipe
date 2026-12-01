@@ -9,27 +9,35 @@ import (
 	"food-recipe/models"
 	"time"
 
-	"github.com/dgrijalva/jwt-go"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // Set by Configure.
 var secretKey, refreshSecretKey []byte
 
-func GenerateJWT(expiry time.Duration, useRefreshSecret bool, name, userID, email, role string, allowedRoles []string) (string, error) {
+const (
+	AccessTokenTTL  = 15 * time.Minute
+	RefreshTokenTTL = 7 * 24 * time.Hour
+	jwtIssuer       = "hasura-auth"
+)
 
+func GenerateJWT(expiry time.Duration, useRefreshSecret bool, name, userID, email, role string, allowedRoles []string) (string, error) {
 	if len(secretKey) == 0 || len(refreshSecretKey) == 0 {
 		return "", fmt.Errorf("jwt secrets are not configured")
 	}
 
-	var secretType []byte
+	key := secretKey
 	if useRefreshSecret {
-		secretType = refreshSecretKey
-	} else {
-		secretType = secretKey
+		key = refreshSecretKey
 	}
 
-	expirationTime := time.Now().Add(expiry)
+	// A random jti makes every token unique, even for the same user in the same second.
+	jti, err := RandomHex(16)
+	if err != nil {
+		return "", err
+	}
 
+	now := time.Now()
 	claims := &models.Claims{
 		Name:  name,
 		Email: email,
@@ -38,19 +46,19 @@ func GenerateJWT(expiry time.Duration, useRefreshSecret bool, name, userID, emai
 			Role:   role,
 			Roles:  allowedRoles,
 		},
-		StandardClaims: jwt.StandardClaims{
-			ExpiresAt: expirationTime.Unix(),
-			Issuer:    "hasura-auth",
+		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        jti,
+			Issuer:    jwtIssuer,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(expiry)),
 		},
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	signedToken, err := token.SignedString(secretType)
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
 	if err != nil {
 		return "", fmt.Errorf("error signing the JWT token: %w", err)
 	}
-
-	return signedToken, nil
+	return signed, nil
 }
 
 func GenerateResetToken() (string, error) {
@@ -66,27 +74,34 @@ func GenerateResetToken() (string, error) {
 	return token, nil
 }
 
-// ParseAccessToken validates an access token's signature (HS256 only) and expiry
-// and returns its claims.
-func ParseAccessToken(tokenString string) (*models.Claims, error) {
-	if len(secretKey) == 0 {
+func parseToken(tokenString string, key []byte) (*models.Claims, error) {
+	if len(key) == 0 {
 		return nil, fmt.Errorf("jwt secret is not configured")
 	}
-
 	claims := &models.Claims{}
-	token, err := jwt.ParseWithClaims(tokenString, claims, func(t *jwt.Token) (interface{}, error) {
-		if t.Method != jwt.SigningMethodHS256 {
-			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
-		}
-		return secretKey, nil
-	})
-	if err != nil || !token.Valid {
+	_, err := jwt.ParseWithClaims(tokenString, claims,
+		func(*jwt.Token) (interface{}, error) { return key, nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(jwtIssuer),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
 		return nil, fmt.Errorf("invalid token")
 	}
 	if claims.HasuraClaims.UserID == "" {
 		return nil, fmt.Errorf("token has no user id")
 	}
 	return claims, nil
+}
+
+// ParseAccessToken validates an access token's signature, algorithm, issuer and expiry.
+func ParseAccessToken(tokenString string) (*models.Claims, error) {
+	return parseToken(tokenString, secretKey)
+}
+
+// ParseRefreshToken does the same for refresh tokens (which use a separate secret).
+func ParseRefreshToken(tokenString string) (*models.Claims, error) {
+	return parseToken(tokenString, refreshSecretKey)
 }
 
 // HashToken returns the hex SHA-256 of a token. Reset tokens are stored hashed so a

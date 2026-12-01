@@ -47,16 +47,24 @@ func InsertUserIntoHasura(user models.User) (models.User, error) {
 	return res.User, nil
 }
 
-func StoreRefreshToken(userID, refreshToken string) error {
-	if err := RemoveOldRefreshTokens(userID); err != nil {
-		return fmt.Errorf("failed to remove old refresh tokens: %w", err)
+// StoreRefreshToken stores the HASH of a refresh token. Users may have several active
+// sessions; only their expired tokens are pruned here.
+func StoreRefreshToken(userID, tokenHash string, expiresAt time.Time) error {
+	const prune = `
+		mutation ($where: refresh_tokens_bool_exp!) {
+			delete_refresh_tokens(where: $where) { affected_rows }
+		}`
+	expired := and(eq("user_id", userID), map[string]interface{}{"expires_at": map[string]interface{}{"_lt": time.Now()}})
+	if err := hasuraQuery(prune, map[string]interface{}{"where": expired}, nil); err != nil {
+		return fmt.Errorf("failed to prune expired refresh tokens: %w", err)
 	}
+
 	const q = `
 		mutation ($object: refresh_tokens_insert_input!) {
 			insert_refresh_tokens_one(object: $object) { __typename }
 		}`
 	vars := map[string]interface{}{"object": map[string]interface{}{
-		"user_id": userID, "token": refreshToken, "expires_at": time.Now().Add(7 * 24 * time.Hour),
+		"user_id": userID, "token": tokenHash, "expires_at": expiresAt,
 	}}
 	if err := hasuraQuery(q, vars, nil); err != nil {
 		return fmt.Errorf("failed to store refresh token: %w", err)
@@ -64,9 +72,8 @@ func StoreRefreshToken(userID, refreshToken string) error {
 	return nil
 }
 
-// RemoveOldRefreshTokens deletes every refresh token of the user (also used to
-// revoke all sessions after a password reset).
-func RemoveOldRefreshTokens(userID string) error {
+// RevokeAllRefreshTokens ends every session of the user (password reset, token replay).
+func RevokeAllRefreshTokens(userID string) error {
 	const q = `
 		mutation ($where: refresh_tokens_bool_exp!) {
 			delete_refresh_tokens(where: $where) { affected_rows }
@@ -74,43 +81,40 @@ func RemoveOldRefreshTokens(userID string) error {
 	return hasuraQuery(q, map[string]interface{}{"where": eq("user_id", userID)}, nil)
 }
 
-func DeleteRefreshToken(token string) error {
+func DeleteRefreshToken(tokenHash string) error {
 	const q = `
 		mutation ($where: refresh_tokens_bool_exp!) {
 			delete_refresh_tokens(where: $where) { affected_rows }
 		}`
-	return hasuraQuery(q, map[string]interface{}{"where": eq("token", token)}, nil)
+	return hasuraQuery(q, map[string]interface{}{"where": eq("token", tokenHash)}, nil)
 }
 
-func ValidateRefreshToken(token string) (string, string, string, error) {
+var ErrInvalidRefreshToken = errors.New("invalid refresh token")
+
+// ConsumeRefreshToken atomically deletes the token (each refresh token is single
+// use) and returns its owner. Unknown or expired tokens yield ErrInvalidRefreshToken.
+func ConsumeRefreshToken(tokenHash string) (string, error) {
 	const q = `
-		query ($where: refresh_tokens_bool_exp!) {
-			refresh_tokens(where: $where, limit: 1) {
-				user { id name email }
-				expires_at
+		mutation ($where: refresh_tokens_bool_exp!) {
+			delete_refresh_tokens(where: $where) {
+				returning { user_id expires_at }
 			}
 		}`
 	var res struct {
-		RefreshTokens []struct {
-			User struct {
-				ID    string `json:"id"`
-				Name  string `json:"name"`
-				Email string `json:"email"`
-			} `json:"user"`
-			ExpiresAt time.Time `json:"expires_at"`
-		} `json:"refresh_tokens"`
+		Delete struct {
+			Returning []struct {
+				UserID    string    `json:"user_id"`
+				ExpiresAt time.Time `json:"expires_at"`
+			} `json:"returning"`
+		} `json:"delete_refresh_tokens"`
 	}
-	if err := hasuraQuery(q, map[string]interface{}{"where": eq("token", token)}, &res); err != nil {
-		return "", "", "", fmt.Errorf("failed to validate refresh token: %w", err)
+	if err := hasuraQuery(q, map[string]interface{}{"where": eq("token", tokenHash)}, &res); err != nil {
+		return "", fmt.Errorf("failed to consume refresh token: %w", err)
 	}
-	if len(res.RefreshTokens) == 0 {
-		return "", "", "", errors.New("refresh token not found")
+	if len(res.Delete.Returning) == 0 || time.Now().After(res.Delete.Returning[0].ExpiresAt) {
+		return "", ErrInvalidRefreshToken
 	}
-	rt := res.RefreshTokens[0]
-	if time.Now().After(rt.ExpiresAt) {
-		return "", "", "", errors.New("refresh token has expired")
-	}
-	return rt.User.ID, rt.User.Name, rt.User.Email, nil
+	return res.Delete.Returning[0].UserID, nil
 }
 
 // StorePasswordResetRequest stores the HASH of a reset token.

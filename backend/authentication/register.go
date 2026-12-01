@@ -3,29 +3,32 @@ package authentication
 import (
 	"errors"
 	"fmt"
+
 	"food-recipe/database"
 	"food-recipe/handler"
 	"food-recipe/models"
 )
 
-func RegisterUser(name, email, password string) error {
+var (
+	ErrInvalidInput = errors.New("invalid input")
+	ErrEmailTaken   = errors.New("email already registered")
+)
 
+func RegisterUser(name, email, password string) error {
 	user := models.User{
 		Name:     name,
-		Email:    email,
+		Email:    models.NormalizeEmail(email),
 		Password: password,
 		Role:     "user",
 	}
-
-	err := models.ValidateUser(user)
-	if err != nil {
-		return err
+	if err := models.ValidateUser(user); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
 
-	_, err = database.GetUserByEmail(email)
+	_, err := database.GetUserByEmail(user.Email)
 	switch {
 	case err == nil:
-		return fmt.Errorf("email already exists")
+		return ErrEmailTaken
 	case !errors.Is(err, database.ErrUserNotFound):
 		return fmt.Errorf("checking existing user: %w", err) // e.g. Hasura down: don't proceed
 	}
@@ -34,13 +37,11 @@ func RegisterUser(name, email, password string) error {
 	if err != nil {
 		return err
 	}
-
 	user.Password = hashedPassword
 
-	_, err = database.InsertUserIntoHasura(user)
-	if err != nil {
+	// The check above is racy; a unique constraint on users.email is the real guard.
+	if _, err := database.InsertUserIntoHasura(user); err != nil {
 		return fmt.Errorf("failed to insert user: %w", err)
 	}
-
 	return nil
 }

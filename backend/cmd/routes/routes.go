@@ -1,6 +1,9 @@
 package routes
 
 import (
+	"log"
+	"time"
+
 	"food-recipe/cmd/controller"
 	"food-recipe/config"
 	"food-recipe/middleware"
@@ -12,12 +15,18 @@ func SetupRoutes(cfg *config.Config) *gin.Engine {
 	router := gin.Default()
 	router.MaxMultipartMemory = 8 << 20
 
-	// Public
-	router.POST("/register", controller.RegisterUser)
-	router.POST("/login", controller.LoginUser)
-	router.POST("/refresh-token", controller.RefreshToken)
-	router.POST("/auth/forgot-password", controller.ForgotPassword)
-	router.POST("/auth/reset-password", controller.ResetPassword)
+	// Without this Gin trusts X-Forwarded-For from anyone, which lets clients spoof
+	// their IP and defeat rate limiting.
+	if err := router.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		log.Fatalf("invalid TRUSTED_PROXIES: %v", err)
+	}
+
+	// Public, rate limited per client IP.
+	router.POST("/register", middleware.RateLimit(2*time.Minute, 5), controller.RegisterUser)
+	router.POST("/login", middleware.RateLimit(12*time.Second, 5), controller.LoginUser)
+	router.POST("/refresh-token", middleware.RateLimit(2*time.Second, 10), controller.RefreshToken)
+	router.POST("/auth/forgot-password", middleware.RateLimit(20*time.Minute, 3), controller.ForgotPassword)
+	router.POST("/auth/reset-password", middleware.RateLimit(time.Minute, 5), controller.ResetPassword)
 	router.POST("/auth/logout", controller.Logout)
 
 	// Called by Chapa; authenticated by HMAC signature inside the handler.

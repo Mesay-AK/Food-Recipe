@@ -4,6 +4,7 @@ import (
 	"errors"
 	"food-recipe/authentication"
 	"food-recipe/database"
+	"food-recipe/handler"
 	"food-recipe/models"
 	"log"
 	"net/http"
@@ -12,21 +13,33 @@ import (
 )
 
 func RegisterUser(c *gin.Context) {
-	var user models.User
-	if err := c.ShouldBindJSON(&user); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input"})
+	var req models.RegisterRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Name (3-50 chars), a valid email and a password (8-72 chars) are required"})
 		return
 	}
 
-	err := authentication.RegisterUser(user.Name, user.Email, user.Password)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+	err := authentication.RegisterUser(req.Name, req.Email, req.Password)
+	switch {
+	case err == nil:
+		c.JSON(http.StatusCreated, gin.H{"message": "registration complete"})
+	case errors.Is(err, authentication.ErrInvalidInput):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.Is(err, authentication.ErrEmailTaken):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	default:
+		log.Printf("register: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Registration failed"})
 	}
+}
 
-	c.JSON(http.StatusOK, gin.H{
-		"message": "registration Complete",
-	})
+const refreshCookieName = "refresh_token"
+
+// setRefreshCookie / clearRefreshCookie use identical attributes so the browser
+// treats them as the same cookie.
+func setRefreshCookie(c *gin.Context, token string, maxAge int) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(refreshCookieName, token, maxAge, "/", "", true, true)
 }
 
 func LoginUser(c *gin.Context) {
@@ -36,43 +49,43 @@ func LoginUser(c *gin.Context) {
 		return
 	}
 
-	accessToken, refreshToken, err := authentication.LoginUser(logInReq.Email, logInReq.Password, c.Writer)
-	if err != nil {
+	accessToken, refreshToken, err := authentication.LoginUser(logInReq.Email, logInReq.Password)
+	switch {
+	case errors.Is(err, authentication.ErrInvalidCredentials):
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	case err != nil:
+		log.Printf("login: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Login failed"})
 		return
 	}
 
-	// Set refresh token as cookie
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     "refresh_token",
-		Value:    refreshToken,
-		HttpOnly: true,
-		Secure:   true,
-		Path:     "/",
-		MaxAge:   7 * 24 * 60 * 60, // 1 week
-	})
-
-	c.JSON(http.StatusOK, gin.H{
-		"access_token": accessToken,
-	})
+	setRefreshCookie(c, refreshToken, int(handler.RefreshTokenTTL.Seconds()))
+	c.JSON(http.StatusOK, gin.H{"access_token": accessToken})
 }
 
+// RefreshToken rotates the refresh token: the cookie is replaced on every call.
 func RefreshToken(c *gin.Context) {
-	cookie, err := c.Request.Cookie("refresh_token")
-	if err != nil {
+	cookie, err := c.Cookie(refreshCookieName)
+	if err != nil || cookie == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "No refresh token provided"})
 		return
 	}
 
-	newToken, err := authentication.RefreshAccessToken(cookie.Value)
-	if err != nil {
+	accessToken, newRefresh, err := authentication.RefreshSession(cookie)
+	switch {
+	case errors.Is(err, database.ErrInvalidRefreshToken):
+		setRefreshCookie(c, "", -1)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid refresh token"})
+		return
+	case err != nil:
+		log.Printf("refresh: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Could not refresh session"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"access_token": newToken,
-	})
+	setRefreshCookie(c, newRefresh, int(handler.RefreshTokenTTL.Seconds()))
+	c.JSON(http.StatusOK, gin.H{"access_token": accessToken})
 }
 
 func ForgotPassword(c *gin.Context) {
@@ -119,18 +132,14 @@ func ResetPassword(c *gin.Context) {
 }
 
 func Logout(c *gin.Context) {
-	// Get refresh token from cookie
-	refreshToken, err := c.Cookie("refresh_token")
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "No refresh token found"})
-		return
+	if refreshToken, err := c.Cookie(refreshCookieName); err == nil && refreshToken != "" {
+		if err := authentication.Logout(refreshToken); err != nil {
+			log.Printf("logout: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to log out"})
+			return
+		}
 	}
-	if err := authentication.Logout(refreshToken); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to log out"})
-		return
-	}
-
-	c.SetCookie("refresh_token", "", -1, "/", "", false, true)
-
+	// Logging out without a session is not an error.
+	setRefreshCookie(c, "", -1)
 	c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
 }
