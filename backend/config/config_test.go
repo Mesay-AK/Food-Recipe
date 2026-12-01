@@ -43,6 +43,8 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		"same secrets":     func(e map[string]string) { e["JWT_REFRESH_SECRET"] = e["JWT_SECRET"] },
 		"missing hasura":   func(e map[string]string) { delete(e, "HASURA_GRAPHQL_ENDPOINT") },
 		"bad url":          func(e map[string]string) { e["FRONTEND_URL"] = "not a url" },
+		"wildcard cors":    func(e map[string]string) { e["CORS_ALLOWED_ORIGINS"] = "*" },
+		"cors with path":   func(e map[string]string) { e["CORS_ALLOWED_ORIGINS"] = "https://a.com/x" },
 		"missing chapa wh": func(e map[string]string) { delete(e, "CHAPA_WEBHOOK_SECRET") },
 	}
 	for name, mutate := range cases {
@@ -53,5 +55,18 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 				t.Fatal("expected error")
 			}
 		})
+	}
+}
+
+func TestLoadParsesLists(t *testing.T) {
+	env := validEnv()
+	env["CORS_ALLOWED_ORIGINS"] = "https://a.example.com, https://b.example.com ,"
+	env["TRUSTED_PROXIES"] = "10.0.0.0/8"
+	c, err := load(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.CORSAllowedOrigins) != 2 || c.CORSAllowedOrigins[1] != "https://b.example.com" || len(c.TrustedProxies) != 1 {
+		t.Fatalf("%+v", c)
 	}
 }

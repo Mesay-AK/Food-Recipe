@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+.env.*
+*.md
+Dockerfile
+.dockerignore
+**/*_test.go
+# Credentials must never be baked into an image
+*service-account*.json
+*.key

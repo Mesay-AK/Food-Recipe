@@ -1,52 +1,69 @@
-version: "3.8"
-
 services:
   postgres:
     image: postgres:15
-    restart: always
+    restart: unless-stopped
+    # Bound to localhost only: reachable from your machine for debugging, not the network.
     ports:
-      - "5432:5432"
-    env_file: 
-      - .env
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   hasura:
-    image: hasura/graphql-engine:v2.40.1  
+    image: hasura/graphql-engine:v2.40.1
+    restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
-      - postgres
-    restart: always
-    env_file: 
-      - .env
+      postgres:
+        condition: service_healthy
     environment:
       HASURA_GRAPHQL_DATABASE_URL: ${HASURA_GRAPHQL_DATABASE_URL}
-      HASURA_GRAPHQL_ENABLE_CONSOLE: ${HASURA_GRAPHQL_ENABLE_CONSOLE}
+      # Keep the console off outside local development.
+      HASURA_GRAPHQL_ENABLE_CONSOLE: ${HASURA_GRAPHQL_ENABLE_CONSOLE:-false}
       HASURA_GRAPHQL_ADMIN_SECRET: ${HASURA_GRAPHQL_ADMIN_SECRET}
       HASURA_GRAPHQL_JWT_SECRET: ${HASURA_GRAPHQL_JWT_SECRET}
       HASURA_GRAPHQL_UNAUTHORIZED_ROLE: ${HASURA_GRAPHQL_UNAUTHORIZED_ROLE}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
 
   backend:
     build:
-      context: ./backend  
+      context: ./backend
       dockerfile: Dockerfile
+    restart: unless-stopped
     ports:
-      - "${BACKEND_PORT}:${BACKEND_PORT}"
+      - "${BACKEND_PORT:-8081}:${BACKEND_PORT:-8081}"
     depends_on:
-      - hasura
-      - postgres
-    env_file: 
+      hasura:
+        condition: service_healthy
+    # The backend needs the full .env (JWT, SMTP, Chapa, Firebase...). The database
+    # and Hasura containers above deliberately do not receive those secrets.
+    env_file:
       - .env
     environment:
       # Inside the compose network Hasura is reachable by service name.
       HASURA_GRAPHQL_ENDPOINT: http://hasura:8080/v1/graphql
-      HASURA_GRAPHQL_ADMIN_SECRET: ${HASURA_GRAPHQL_ADMIN_SECRET}
-    restart: always
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # If FIREBASE_CREDENTIALS_FILE is used, mount the key read-only, e.g.:
+    # volumes:
+    #   - ./secrets/firebase.json:/run/secrets/firebase.json:ro
+    # and set FIREBASE_CREDENTIALS_FILE=/run/secrets/firebase.json
 
 volumes:
   postgres_data:

@@ -21,6 +21,9 @@ type Config struct {
 	// (the default) means client IPs always come from the TCP connection.
 	TrustedProxies []string
 
+	// Browser origins allowed by CORS. Empty disables CORS (same-origin only).
+	CORSAllowedOrigins []string
+
 	JWTSecret        string
 	JWTRefreshSecret string
 
@@ -55,6 +58,7 @@ func loadFrom(get func(string) string) (*Config, error) {
 	c := &Config{
 		Port:                    orDefault(get("BACKEND_PORT"), "8081"),
 		TrustedProxies:          splitList(get("TRUSTED_PROXIES")),
+		CORSAllowedOrigins:      splitList(get("CORS_ALLOWED_ORIGINS")),
 		JWTSecret:               get("JWT_SECRET"),
 		JWTRefreshSecret:        get("JWT_REFRESH_SECRET"),
 		HasuraEndpoint:          get("HASURA_GRAPHQL_ENDPOINT"),
@@ -115,6 +119,14 @@ func loadFrom(get func(string) string) (*Config, error) {
 		}
 		if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			problems = append(problems, name+" must be an absolute http(s) URL")
+		}
+	}
+
+	for _, o := range c.CORSAllowedOrigins {
+		// Credentials (the refresh cookie) are allowed, so wildcards are unsafe/invalid.
+		u, err := url.Parse(o)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || strings.Contains(o, "*") {
+			problems = append(problems, "CORS_ALLOWED_ORIGINS entry "+o+" must be an exact origin like https://app.example.com")
 		}
 	}
 

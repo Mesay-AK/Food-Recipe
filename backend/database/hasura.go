@@ -111,3 +111,8 @@ func (f flexString) int() int {
 	n, _ := strconv.Atoi(string(f))
 	return n
 }
+
+// Ping checks that Hasura is reachable and accepts our admin secret.
+func Ping() error {
+	return hasuraQuery("query { __typename }", nil, nil)
+}
