@@ -1,0 +1,128 @@
+// Package config loads and validates all runtime configuration from the environment.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/joho/godotenv"
+)
+
+const minSecretLen = 32
+
+type Config struct {
+	Port string
+
+	JWTSecret        string
+	JWTRefreshSecret string
+
+	HasuraEndpoint      string
+	HasuraAdminSecret   string
+	HasuraWebhookSecret string // shared secret Hasura event triggers send in X-Webhook-Secret
+
+	SMTPHost      string
+	SMTPPort      string
+	EmailAddress  string
+	EmailPassword string
+
+	ChapaSecretKey     string
+	ChapaWebhookSecret string
+	ChapaCallbackURL   string // optional
+	ChapaReturnURL     string
+
+	FrontendURL string // base URL used in emailed links
+
+	FirebaseCredentialsFile string // optional: falls back to application default credentials
+	FirebaseBucket          string
+}
+
+// Load reads configuration from the environment (loading a .env file first if one
+// exists) and returns an error listing everything that is missing or invalid.
+func Load() (*Config, error) {
+	_ = godotenv.Load() // a missing .env is fine: real env vars take precedence
+	return loadFrom(os.Getenv)
+}
+
+func loadFrom(get func(string) string) (*Config, error) {
+	c := &Config{
+		Port:                    orDefault(get("BACKEND_PORT"), "8081"),
+		JWTSecret:               get("JWT_SECRET"),
+		JWTRefreshSecret:        get("JWT_REFRESH_SECRET"),
+		HasuraEndpoint:          get("HASURA_GRAPHQL_ENDPOINT"),
+		HasuraAdminSecret:       get("HASURA_GRAPHQL_ADMIN_SECRET"),
+		HasuraWebhookSecret:     get("WEBHOOK_SECRET"),
+		SMTPHost:                orDefault(get("SMTP_HOST"), "smtp.gmail.com"),
+		SMTPPort:                orDefault(get("SMTP_PORT"), "587"),
+		EmailAddress:            get("EMAIL_ADDRESS"),
+		EmailPassword:           get("EMAIL_SENDER_PASSWORD"),
+		ChapaSecretKey:          get("CHAPA_SECRET_KEY"),
+		ChapaWebhookSecret:      get("CHAPA_WEBHOOK_SECRET"),
+		ChapaCallbackURL:        get("CHAPA_CALLBACK_URL"),
+		ChapaReturnURL:          get("CHAPA_RETURN_URL"),
+		FrontendURL:             strings.TrimRight(get("FRONTEND_URL"), "/"),
+		FirebaseCredentialsFile: get("FIREBASE_CREDENTIALS_FILE"),
+		FirebaseBucket:          get("FIREBASE_STORAGE_BUCKET"),
+	}
+
+	var problems []string
+	required := map[string]string{
+		"HASURA_GRAPHQL_ENDPOINT":     c.HasuraEndpoint,
+		"HASURA_GRAPHQL_ADMIN_SECRET": c.HasuraAdminSecret,
+		"EMAIL_ADDRESS":               c.EmailAddress,
+		"EMAIL_SENDER_PASSWORD":       c.EmailPassword,
+		"CHAPA_SECRET_KEY":            c.ChapaSecretKey,
+		"CHAPA_WEBHOOK_SECRET":        c.ChapaWebhookSecret,
+		"CHAPA_RETURN_URL":            c.ChapaReturnURL,
+		"FRONTEND_URL":                c.FrontendURL,
+		"FIREBASE_STORAGE_BUCKET":     c.FirebaseBucket,
+	}
+	for name, v := range required {
+		if v == "" {
+			problems = append(problems, name+" is required")
+		}
+	}
+
+	for name, v := range map[string]string{
+		"JWT_SECRET":         c.JWTSecret,
+		"JWT_REFRESH_SECRET": c.JWTRefreshSecret,
+		"WEBHOOK_SECRET":     c.HasuraWebhookSecret,
+	} {
+		if len(v) < minSecretLen {
+			problems = append(problems, fmt.Sprintf("%s is required and must be at least %d characters", name, minSecretLen))
+		}
+	}
+	if c.JWTSecret != "" && c.JWTSecret == c.JWTRefreshSecret {
+		problems = append(problems, "JWT_SECRET and JWT_REFRESH_SECRET must differ")
+	}
+
+	for name, v := range map[string]string{
+		"HASURA_GRAPHQL_ENDPOINT": c.HasuraEndpoint,
+		"CHAPA_RETURN_URL":        c.ChapaReturnURL,
+		"CHAPA_CALLBACK_URL":      c.ChapaCallbackURL,
+		"FRONTEND_URL":            c.FrontendURL,
+	} {
+		if v == "" {
+			continue
+		}
+		if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			problems = append(problems, name+" must be an absolute http(s) URL")
+		}
+	}
+
+	if len(problems) > 0 {
+		sort.Strings(problems) // map iteration order is random
+		return nil, errors.New("invalid configuration:\n  - " + strings.Join(problems, "\n  - "))
+	}
+	return c, nil
+}
+
+func orDefault(v, d string) string {
+	if v == "" {
+		return d
+	}
+	return v
+}

@@ -1,11 +1,11 @@
 package controller
 
 import (
-	// "encoding/json"
 	"fmt"
-	"net/http"
-	"github.com/gin-gonic/gin"
 	"food-recipe/handler"
+	"github.com/gin-gonic/gin"
+	"log"
+	"net/http"
 )
 
 type UserRegisteredPayload struct {
@@ -18,7 +18,6 @@ type UserRegisteredPayload struct {
 		} `json:"data"`
 	} `json:"event"`
 }
-
 
 func UserRegisteredWebhook(c *gin.Context) {
 	var payload UserRegisteredPayload
@@ -37,6 +36,7 @@ func UserRegisteredWebhook(c *gin.Context) {
 	body := fmt.Sprintf("Hello %s,\n\nWelcome to Food Recipe! We're excited to have you.\n\nBest,\nThe Food Recipe Team", userName)
 
 	if err := handler.SendEmail(userEmail, subject, body); err != nil {
+		log.Printf("webhook email: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to send email"})
 		return
 	}
@@ -50,6 +50,7 @@ func PurchaseConfirmedWebhook(c *gin.Context) {
 			Data struct {
 				New struct {
 					Email        string `json:"email"`
+					Status       string `json:"status"`
 					RecipeName   string `json:"recipe_name"`
 					PurchaseDate string `json:"purchase_date"`
 				} `json:"new"`
@@ -59,6 +60,12 @@ func PurchaseConfirmedWebhook(c *gin.Context) {
 
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid payload"})
+		return
+	}
+
+	// Only confirm completed purchases (a pending row must not trigger a "thank you").
+	if status := payload.Event.Data.New.Status; status != "" && status != "success" {
+		c.JSON(http.StatusOK, gin.H{"message": "Purchase not completed, no email sent"})
 		return
 	}
 
@@ -72,6 +79,7 @@ func PurchaseConfirmedWebhook(c *gin.Context) {
 	body := fmt.Sprintf("Hello,\n\nThank you for purchasing '%s' on %s.\n\nEnjoy your meal!\n\nBest,\nThe Food Recipe Team", recipeName, purchaseDate)
 
 	if err := handler.SendEmail(userEmail, subject, body); err != nil {
+		log.Printf("webhook email: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to send email"})
 		return
 	}

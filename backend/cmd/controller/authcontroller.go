@@ -1,13 +1,15 @@
 package controller
 
 import (
-    "food-recipe/authentication"
-    "food-recipe/models"
+	"errors"
+	"food-recipe/authentication"
+	"food-recipe/database"
+	"food-recipe/models"
+	"log"
 	"net/http"
+
 	"github.com/gin-gonic/gin"
 )
-
-
 
 func RegisterUser(c *gin.Context) {
 	var user models.User
@@ -23,10 +25,9 @@ func RegisterUser(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":  "registration Complete",
+		"message": "registration Complete",
 	})
 }
-
 
 func LoginUser(c *gin.Context) {
 	var logInReq models.LoginDetails
@@ -51,12 +52,10 @@ func LoginUser(c *gin.Context) {
 		MaxAge:   7 * 24 * 60 * 60, // 1 week
 	})
 
-
 	c.JSON(http.StatusOK, gin.H{
-		"access_token":  accessToken,
+		"access_token": accessToken,
 	})
 }
-
 
 func RefreshToken(c *gin.Context) {
 	cookie, err := c.Request.Cookie("refresh_token")
@@ -76,29 +75,44 @@ func RefreshToken(c *gin.Context) {
 	})
 }
 
-
 func ForgotPassword(c *gin.Context) {
-	var email models.Email;
+	var email models.Email
 	if err := c.ShouldBindJSON(&email); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Password reset email sent"})
+	// Run in the background so response time doesn't reveal whether the address is
+	// registered. The response is identical either way.
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("forgot password panic: %v", r)
+			}
+		}()
+		if err := authentication.ForgotPassword(email); err != nil {
+			log.Printf("forgot password: %v", err)
+		}
+	}()
+
+	c.JSON(http.StatusOK, gin.H{"message": "If that email is registered, a reset link has been sent"})
 }
 
 func ResetPassword(c *gin.Context) {
-
-	var requestData models.ResetrequestData;
-
+	var requestData models.ResetrequestData
 	if err := c.ShouldBindJSON(&requestData); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
 		return
 	}
 
-	if err := authentication.ResetPassword(requestData); err != nil{
+	if err := authentication.ResetPassword(requestData); err != nil {
+		if errors.Is(err, database.ErrInvalidResetToken) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid or expired reset token"})
+			return
+		}
+		log.Printf("reset password: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error while resetting password"})
-	
+		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Password reset successfully"})
@@ -111,11 +125,10 @@ func Logout(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "No refresh token found"})
 		return
 	}
-	if err := authentication.Logout(refreshToken); err!=nil{
+	if err := authentication.Logout(refreshToken); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to log out"})
-		return 
+		return
 	}
-
 
 	c.SetCookie("refresh_token", "", -1, "/", "", false, true)
 

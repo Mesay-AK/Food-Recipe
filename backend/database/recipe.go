@@ -1,138 +1,153 @@
 package database
 
 import (
-	"bytes"
-	"encoding/json"
+	"fmt"
+
 	"food-recipe/models"
-	"net/http"
-	"os"
 )
 
-var end_point = os.Getenv("HASURA_GRAPHQL_ENDPOINT")
-var admin_secret = os.Getenv("HASURA_ADMIN_SECRET")
-// GraphQL mutation
 const insertRecipeMutation = `
-	mutation ($user_id: String!, $title: String!, $description: String!, $images: [recipe_images_insert_input!]!) {
-		insert_recipes_one(object: {
-			user_id: $user_id,
-			title: $title,
-			description: $description,
-			recipe_images: { data: $images }
-		}) {
+	mutation ($object: recipes_insert_input!) {
+		insert_recipes_one(object: $object) {
 			id
 			title
-			recipe_images {
-				image_url
-				is_featured
-			}
+			recipe_images { id image_url is_featured }
 		}
-	}
-`
+	}`
 
-// InsertRecipeWithImages inserts recipe and images in Hasura
-func InsertRecipeWithImages(userID string, title string, description string, images []models.RecipeImage) (map[string]interface{}, error) {
-	requestBody := map[string]interface{}{
-		"query": insertRecipeMutation,
-		"variables": map[string]interface{}{
-			"user_id":     userID,
-			"title":       title,
-			"description": description,
-			"images":      images,
-		},
-	}
-
-	jsonData, err := json.Marshal(requestBody)
-	if err != nil {
+// InsertRecipeWithImages inserts a recipe and its images in one Hasura transaction.
+func InsertRecipeWithImages(userID, title, description string, images []models.RecipeImage) (map[string]interface{}, error) {
+	vars := map[string]interface{}{"object": map[string]interface{}{
+		"user_id":       userID,
+		"title":         title,
+		"description":   description,
+		"recipe_images": map[string]interface{}{"data": images},
+	}}
+	var data map[string]interface{}
+	if err := hasuraQuery(insertRecipeMutation, vars, &data); err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequest("POST",end_point, bytes.NewBuffer(jsonData))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-hasura-admin-secret", admin_secret)
-
-	client := &http.Client{}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result map[string]interface{}
-	json.NewDecoder(resp.Body).Decode(&result)
-
-	if errors, ok := result["errors"]; ok {
-		return nil, errors.(error)
-	}
-
-	return result["data"].(map[string]interface{}), nil
+	return data, nil
 }
 
-const updateFeaturedImageMutation = `
-	mutation ($recipe_id: Int!, $new_featured_id: Int!) {
-		update_recipe_images(where: {recipe_id: {_eq: $recipe_id}}, _set: {is_featured: false}) {
-			affected_rows
-		}
-		update_recipe_images_by_pk(pk_columns: {id: $new_featured_id}, _set: {is_featured: true}) {
-			id
-		}
+// RecipeImageInfo is an image together with the owner of its recipe.
+type RecipeImageInfo struct {
+	ID       int
+	RecipeID int
+	ImageURL string
+	OwnerID  string
+}
+
+// GetRecipeImageWithOwner returns ErrNotFound if the image does not exist.
+func GetRecipeImageWithOwner(imageID int) (RecipeImageInfo, error) {
+	const q = `
+		query ($where: recipe_images_bool_exp!) {
+			recipe_images(where: $where, limit: 1) {
+				id recipe_id image_url
+				recipe { user_id }
+			}
+		}`
+	var res struct {
+		Images []struct {
+			ID       int    `json:"id"`
+			RecipeID int    `json:"recipe_id"`
+			ImageURL string `json:"image_url"`
+			Recipe   struct {
+				UserID string `json:"user_id"`
+			} `json:"recipe"`
+		} `json:"recipe_images"`
 	}
-`
-
-func UpdateFeaturedImage(recipeID int, newFeaturedID int) error {
-	requestBody := map[string]interface{}{
-		"query": updateFeaturedImageMutation,
-		"variables": map[string]interface{}{
-			"recipe_id":       recipeID,
-			"new_featured_id": newFeaturedID,
-		},
+	if err := hasuraQuery(q, map[string]interface{}{"where": eq("id", imageID)}, &res); err != nil {
+		return RecipeImageInfo{}, err
 	}
-
-	jsonData, _ := json.Marshal(requestBody)
-	req, _ := http.NewRequest("POST", end_point, bytes.NewBuffer(jsonData))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-hasura-admin-secret", admin_secret)
-
-	client := &http.Client{}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
+	if len(res.Images) == 0 {
+		return RecipeImageInfo{}, ErrNotFound
 	}
-	defer resp.Body.Close()
+	i := res.Images[0]
+	return RecipeImageInfo{ID: i.ID, RecipeID: i.RecipeID, ImageURL: i.ImageURL, OwnerID: i.Recipe.UserID}, nil
+}
 
+// Recipe holds what the payment flow needs to know about a recipe.
+type Recipe struct {
+	ID      int
+	Title   string
+	OwnerID string
+	Price   string // decimal string; empty or "0" means the recipe is free
+}
+
+// GetRecipe returns ErrNotFound if the recipe does not exist.
+// NOTE: assumes a numeric `price` column on `recipes`.
+func GetRecipe(recipeID int) (Recipe, error) {
+	const q = `
+		query ($where: recipes_bool_exp!) {
+			recipes(where: $where, limit: 1) { id title user_id price }
+		}`
+	var res struct {
+		Recipes []struct {
+			ID     int        `json:"id"`
+			Title  string     `json:"title"`
+			UserID string     `json:"user_id"`
+			Price  flexString `json:"price"`
+		} `json:"recipes"`
+	}
+	if err := hasuraQuery(q, map[string]interface{}{"where": eq("id", recipeID)}, &res); err != nil {
+		return Recipe{}, err
+	}
+	if len(res.Recipes) == 0 {
+		return Recipe{}, ErrNotFound
+	}
+	r := res.Recipes[0]
+	return Recipe{ID: r.ID, Title: r.Title, OwnerID: r.UserID, Price: string(r.Price)}, nil
+}
+
+// GetRecipeOwner returns the user id owning the recipe, or ErrNotFound.
+func GetRecipeOwner(recipeID int) (string, error) {
+	r, err := GetRecipe(recipeID)
+	return r.OwnerID, err
+}
+
+// UpdateFeaturedImage marks newFeaturedID as featured and clears the flag on the
+// recipe's other images, in a single Hasura transaction. It returns ErrNotFound if
+// the image does not belong to the recipe.
+func UpdateFeaturedImage(recipeID, newFeaturedID int) error {
+	const q = `
+		mutation ($target: recipe_images_bool_exp!, $others: recipe_images_bool_exp!) {
+			set: update_recipe_images(where: $target, _set: {is_featured: true}) { affected_rows }
+			unset: update_recipe_images(where: $others, _set: {is_featured: false}) { affected_rows }
+		}`
+	vars := map[string]interface{}{
+		"target": and(eq("id", newFeaturedID), eq("recipe_id", recipeID)),
+		"others": and(eq("recipe_id", recipeID), map[string]interface{}{"id": map[string]interface{}{"_neq": newFeaturedID}}),
+	}
+	var res struct {
+		Set struct {
+			AffectedRows int `json:"affected_rows"`
+		} `json:"set"`
+	}
+	if err := hasuraQuery(q, vars, &res); err != nil {
+		return fmt.Errorf("updating featured image: %w", err)
+	}
+	if res.Set.AffectedRows != 1 {
+		return ErrNotFound
+	}
 	return nil
 }
 
-
-const deleteImageMutation = `
-	mutation ($image_id: Int!) {
-		delete_recipe_images_by_pk(id: $image_id) {
-			id
-		}
-	}
-`
-
 func DeleteRecipeImage(imageID int) error {
-	requestBody := map[string]interface{}{
-		"query": deleteImageMutation,
-		"variables": map[string]interface{}{
-			"image_id": imageID,
-		},
+	const q = `
+		mutation ($where: recipe_images_bool_exp!) {
+			delete_recipe_images(where: $where) { affected_rows }
+		}`
+	var res struct {
+		Delete struct {
+			AffectedRows int `json:"affected_rows"`
+		} `json:"delete_recipe_images"`
 	}
-
-	jsonData, _ := json.Marshal(requestBody)
-	req, _ := http.NewRequest("POST", end_point, bytes.NewBuffer(jsonData))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-hasura-admin-secret", admin_secret)
-
-	client := &http.Client{}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
+	if err := hasuraQuery(q, map[string]interface{}{"where": eq("id", imageID)}, &res); err != nil {
+		return fmt.Errorf("deleting image row: %w", err)
 	}
-	defer resp.Body.Close()
-
+	if res.Delete.AffectedRows == 0 {
+		return ErrNotFound
+	}
 	return nil
 }

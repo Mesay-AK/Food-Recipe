@@ -1,42 +1,96 @@
 package database
 
 import (
-	"food-recipe/models"
 	"fmt"
-	"context"
-	"github.com/machinebox/graphql"
 	"time"
+
+	"food-recipe/models"
 )
 
-func SavePurchase(purchase models.Purchase) error {
-    req := graphql.NewRequest(`
-        mutation($user_id: String!, $amount: String!, $status: String!, $recipe_id: String, $tx_ref: String!, $created_at: timestamptz!) {
-            insert_purchases_one(object: {
-                user_id: $user_id,
-                amount: $amount,
-                status: $status,
-                recipe_id: $recipe_id,
-                tx_ref: $tx_ref,
-                created_at: $created_at
-            }) {
-                id
-            }
-        }
-    `)
+// InsertPendingPurchase records a purchase before the customer is sent to Chapa.
+func InsertPendingPurchase(p models.Purchase) error {
+	const q = `
+		mutation ($object: purchases_insert_input!) {
+			insert_purchases_one(object: $object) { __typename }
+		}`
+	vars := map[string]interface{}{"object": map[string]interface{}{
+		"user_id":    p.UserID,
+		"recipe_id":  p.RecipeID,
+		"amount":     p.Amount,
+		"status":     "pending",
+		"tx_ref":     p.TxRef,
+		"created_at": time.Now().UTC(),
+	}}
+	if err := hasuraQuery(q, vars, nil); err != nil {
+		return fmt.Errorf("failed to save purchase: %w", err)
+	}
+	return nil
+}
 
-    req.Var("user_id", purchase.UserID)
-    req.Var("amount", purchase.Amount)
-    req.Var("status", purchase.Status)
-    req.Var("recipe_id", purchase.RecipeID)
-    req.Var("tx_ref", purchase.TxRef)
-    req.Var("created_at", time.Now().UTC())
+// GetPurchaseByTxRef returns ErrNotFound if there is no such purchase.
+func GetPurchaseByTxRef(txRef string) (models.Purchase, error) {
+	const q = `
+		query ($where: purchases_bool_exp!) {
+			purchases(where: $where, limit: 1) { id user_id recipe_id amount status tx_ref }
+		}`
+	var res struct {
+		Purchases []struct {
+			ID       flexString `json:"id"`
+			UserID   string     `json:"user_id"`
+			RecipeID flexString `json:"recipe_id"`
+			Amount   flexString `json:"amount"`
+			Status   string     `json:"status"`
+			TxRef    string     `json:"tx_ref"`
+		} `json:"purchases"`
+	}
+	if err := hasuraQuery(q, map[string]interface{}{"where": eq("tx_ref", txRef)}, &res); err != nil {
+		return models.Purchase{}, err
+	}
+	if len(res.Purchases) == 0 {
+		return models.Purchase{}, ErrNotFound
+	}
+	p := res.Purchases[0]
+	return models.Purchase{
+		ID: string(p.ID), UserID: p.UserID, RecipeID: int64(p.RecipeID.int()),
+		Amount: string(p.Amount), Status: p.Status, TxRef: p.TxRef,
+	}, nil
+}
 
-    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-    defer cancel()
+// HasSuccessfulPurchase reports whether the user already bought the recipe.
+func HasSuccessfulPurchase(userID string, recipeID int) (bool, error) {
+	const q = `
+		query ($where: purchases_bool_exp!) {
+			purchases(where: $where, limit: 1) { tx_ref }
+		}`
+	where := and(eq("user_id", userID), eq("recipe_id", recipeID), eq("status", "success"))
+	var res struct {
+		Purchases []struct{} `json:"purchases"`
+	}
+	if err := hasuraQuery(q, map[string]interface{}{"where": where}, &res); err != nil {
+		return false, err
+	}
+	return len(res.Purchases) > 0, nil
+}
 
-    if err := client.Run(ctx, req, nil); err != nil {
-        return fmt.Errorf("failed to save purchase: %w", err)
-    }
-
-    return nil
+// SetPendingPurchaseStatus moves a purchase from "pending" to status. It reports
+// whether this call performed the transition, which makes webhook/verify handling
+// idempotent: only the first caller sees true.
+func SetPendingPurchaseStatus(txRef, status string) (bool, error) {
+	const q = `
+		mutation ($where: purchases_bool_exp!, $set: purchases_set_input!) {
+			update_purchases(where: $where, _set: $set) { affected_rows }
+		}`
+	vars := map[string]interface{}{
+		"where": and(eq("tx_ref", txRef), eq("status", "pending")),
+		"set":   map[string]interface{}{"status": status},
+	}
+	var res struct {
+		Update struct {
+			AffectedRows int `json:"affected_rows"`
+		} `json:"update_purchases"`
+	}
+	if err := hasuraQuery(q, vars, &res); err != nil {
+		return false, fmt.Errorf("failed to update purchase: %w", err)
+	}
+	return res.Update.AffectedRows == 1, nil
 }

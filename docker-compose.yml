@@ -43,7 +43,8 @@ services:
     env_file: 
       - .env
     environment:
-      DATABASE_URL: ${DATABASE_URL}
+      # Inside the compose network Hasura is reachable by service name.
+      HASURA_GRAPHQL_ENDPOINT: http://hasura:8080/v1/graphql
       HASURA_GRAPHQL_ADMIN_SECRET: ${HASURA_GRAPHQL_ADMIN_SECRET}
     restart: always
 

@@ -1,63 +1,49 @@
 package handler
 
 import (
-	"fmt"
 	"errors"
-	"log"
+	"fmt"
+	"mime"
+	"net/mail"
 	"net/smtp"
-	"os"
-	"github.com/joho/godotenv"
+	"net/url"
+	"strings"
 )
 
-var FROM string
-var SENDERPASS string
-var HOST string
-var PORT string
-
-func loadEnv() error {
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env file")
-		return err
-	}
-
-	// Assign values to global variables (remove `var`)
-	FROM = os.Getenv("EMAIL_ADDRESS")
-	SENDERPASS = os.Getenv("EMAIL_SENDER_PASSWORD")
-	HOST = "smtp.gmail.com"
-	PORT = "587" // Use 587 for TLS instead of 465
-
-	return nil
-}
-
+// SendEmail sends a plain-text email. Recipient and subject are rejected if they
+// could be used for header injection.
 func SendEmail(to, subject, body string) error {
-	err := loadEnv()
+	if cfg == nil {
+		return errors.New("handler is not configured")
+	}
+	if strings.ContainsAny(to, "\r\n") || strings.ContainsAny(subject, "\r\n") {
+		return errors.New("invalid email header value")
+	}
+	addr, err := mail.ParseAddress(to)
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid recipient address: %w", err)
 	}
 
-	auth := smtp.PlainAuth("", FROM, SENDERPASS, HOST)
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")
+	msg := strings.Join([]string{
+		"From: " + cfg.EmailAddress,
+		"To: " + addr.Address,
+		"Subject: " + mime.QEncoding.Encode("utf-8", subject),
+		"MIME-Version: 1.0",
+		"Content-Type: text/plain; charset=UTF-8",
+		"",
+		body,
+	}, "\r\n")
 
-	message := fmt.Sprintf("From: %s\nTo: %s\nSubject: %s\n\n%s", FROM, to, subject, body)
-
-	err = smtp.SendMail(HOST+":"+PORT, auth, FROM, []string{to}, []byte(message))
-	if err != nil {
-		return errors.New("error while sending verification email: " + err.Error())
+	auth := smtp.PlainAuth("", cfg.EmailAddress, cfg.EmailPassword, cfg.SMTPHost)
+	if err := smtp.SendMail(cfg.SMTPHost+":"+cfg.SMTPPort, auth, cfg.EmailAddress, []string{addr.Address}, []byte(msg)); err != nil {
+		return fmt.Errorf("sending email: %w", err)
 	}
-
 	return nil
 }
 
 func SendResetEmail(email, token string) error {
-	verificationLink := fmt.Sprintf("https://Food-Recipe/user/reset-password?token=%s", token)
-
-	subject := "Reset Your Password"
-	body := fmt.Sprintf("Click the link below to reset your password:\n\n%s", verificationLink)
-
-	err := SendEmail(email, subject, body)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	link := fmt.Sprintf("%s/reset-password?token=%s", cfg.FrontendURL, url.QueryEscape(token))
+	body := fmt.Sprintf("Click the link below to reset your password. It is valid for 1 hour and can be used once.\n\n%s\n\nIf you did not request this, you can ignore this email.", link)
+	return SendEmail(email, "Reset Your Password", body)
 }

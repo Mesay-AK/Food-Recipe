@@ -3,70 +3,126 @@ package handler
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net/http"
 	"time"
-	// "cloud.google.com/go/storage"
-	"food-recipe/config"
+
+	firebase "firebase.google.com/go/v4"
+	fbstorage "firebase.google.com/go/v4/storage"
 )
 
-const BucketName = "your-firebase-bucket-name"
+const (
+	MaxImageBytes = 5 << 20
+	uploadTimeout = 60 * time.Second
+)
 
-func UploadImage(file multipart.File, fileHeader *multipart.FileHeader, userID string) (string, error) {
-	ctx := context.Background()
-	app := config.FirebaseApp
+// ErrInvalidImage marks problems caused by the uploaded file (bad type, too big).
+var ErrInvalidImage = errors.New("invalid image")
 
-	client, err := app.Storage(ctx)
-	if err != nil {
-		return "", fmt.Errorf("failed to get Firebase storage client: %w", err)
-	}
+// BucketName is set by InitStorage.
+var BucketName string
 
-	bucket, err := client.Bucket(BucketName)
-	if err != nil {
-		return "", fmt.Errorf("failed to get Firebase bucket: %w", err)
-	}
+var storageClient *fbstorage.Client
 
-	fileName := fmt.Sprintf("recipes/%s/%d_%s", userID, time.Now().Unix(), fileHeader.Filename)
-	wc := bucket.Object(fileName).NewWriter(ctx)
-	wc.ContentType = fileHeader.Header.Get("Content-Type")
-
-	buf := new(bytes.Buffer)
-	if _, err := io.Copy(buf, file); err != nil {
-		return "", err
-	}
-
-	if _, err := wc.Write(buf.Bytes()); err != nil {
-		return "", err
-	}
-
-	if err := wc.Close(); err != nil {
-		return "", err
-	}
-
-	url := fmt.Sprintf("https://storage.googleapis.com/%s/%s", BucketName, fileName)
-	return url, nil
+var allowedImageTypes = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/webp": ".webp",
 }
 
+// InitStorage creates the storage client once at startup.
+func InitStorage(ctx context.Context, app *firebase.App, bucket string) error {
+	c, err := app.Storage(ctx)
+	if err != nil {
+		return fmt.Errorf("creating firebase storage client: %w", err)
+	}
+	storageClient = c
+	BucketName = bucket
+	return nil
+}
+
+// DetectImageType sniffs the real content type from the file's first bytes (the
+// client-declared type is never trusted) and returns it with a file extension.
+func DetectImageType(head []byte) (contentType, ext string, err error) {
+	contentType = http.DetectContentType(head)
+	ext, ok := allowedImageTypes[contentType]
+	if !ok {
+		return "", "", fmt.Errorf("%w: only JPEG, PNG and WebP images are allowed", ErrInvalidImage)
+	}
+	return contentType, ext, nil
+}
+
+// UploadImage validates and streams one image to storage and returns its public URL.
+// The object name is generated server-side; the client's filename is ignored.
+func UploadImage(file multipart.File, fileHeader *multipart.FileHeader, userID string) (string, error) {
+	if storageClient == nil {
+		return "", errors.New("storage is not initialised")
+	}
+	if fileHeader.Size > MaxImageBytes {
+		return "", fmt.Errorf("%w: file exceeds %d MB", ErrInvalidImage, MaxImageBytes>>20)
+	}
+
+	head := make([]byte, 512)
+	n, err := io.ReadFull(file, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	head = head[:n]
+	contentType, ext, err := DetectImageType(head)
+	if err != nil {
+		return "", err
+	}
+
+	id, err := RandomHex(16)
+	if err != nil {
+		return "", err
+	}
+	objectName := fmt.Sprintf("recipes/%s/%s%s", userID, id, ext)
+
+	ctx, cancel := context.WithTimeout(context.Background(), uploadTimeout)
+	defer cancel()
+
+	bucket, err := storageClient.Bucket(BucketName)
+	if err != nil {
+		return "", fmt.Errorf("getting bucket: %w", err)
+	}
+	wc := bucket.Object(objectName).NewWriter(ctx)
+	wc.ContentType = contentType
+
+	// Stream to storage, never reading more than the limit (+1 to detect overflow).
+	src := &io.LimitedReader{R: io.MultiReader(bytes.NewReader(head), file), N: MaxImageBytes + 1}
+	written, err := io.Copy(wc, src)
+	if err != nil {
+		cancel() // abort the upload so no partial object is committed
+		return "", fmt.Errorf("uploading image: %w", err)
+	}
+	if written > MaxImageBytes {
+		cancel()
+		return "", fmt.Errorf("%w: file exceeds %d MB", ErrInvalidImage, MaxImageBytes>>20)
+	}
+	if err := wc.Close(); err != nil {
+		return "", fmt.Errorf("finishing upload: %w", err)
+	}
+
+	return fmt.Sprintf("https://storage.googleapis.com/%s/%s", BucketName, objectName), nil
+}
 
 func DeleteImage(imagePath string) error {
-	ctx := context.Background()
-	app := config.FirebaseApp
+	if storageClient == nil {
+		return errors.New("storage is not initialised")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), uploadTimeout)
+	defer cancel()
 
-	client, err := app.Storage(ctx)
+	bucket, err := storageClient.Bucket(BucketName)
 	if err != nil {
-		return fmt.Errorf("failed to get Firebase storage client: %w", err)
+		return fmt.Errorf("getting bucket: %w", err)
 	}
-
-	bucket, err := client.Bucket(BucketName)
-	if err != nil {
-		return fmt.Errorf("failed to get Firebase bucket: %w", err)
+	if err := bucket.Object(imagePath).Delete(ctx); err != nil {
+		return fmt.Errorf("deleting image: %w", err)
 	}
-
-	object := bucket.Object(imagePath)
-	if err := object.Delete(ctx); err != nil {
-		return fmt.Errorf("failed to delete image: %w", err)
-	}
-
 	return nil
 }

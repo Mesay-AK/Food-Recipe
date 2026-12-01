@@ -1,6 +1,6 @@
 package models
 
-import(
+import (
 	"github.com/dgrijalva/jwt-go"
 )
 
@@ -10,10 +10,9 @@ type HasuraClaims struct {
 	Roles  []string `json:"x-hasura-allowed-roles"`
 }
 
-
 type Claims struct {
-	Name        string       `json:"name"`
-	Email       string       `json:"email"`
+	Name         string       `json:"name"`
+	Email        string       `json:"email"`
 	HasuraClaims HasuraClaims `json:"https://hasura.io/jwt/claims"`
 	jwt.StandardClaims
 }

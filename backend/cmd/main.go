@@ -1,16 +1,43 @@
-// /main.go
 package main
 
 import (
-	"food-recipe/cmd/routes"
+	"context"
 	"log"
+	"net/http"
+	"time"
 
+	"food-recipe/cmd/routes"
+	"food-recipe/config"
+	"food-recipe/database"
+	"food-recipe/handler"
+	"food-recipe/payments"
 )
 
 func main() {
-	
-	router := routes.SetupRoutes();
-	if err:= router.Run(":8083"); err != nil{
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	handler.Configure(cfg)
+	database.Configure(cfg)
+	payments.Configure(cfg)
+
+	ctx := context.Background()
+	app, err := config.InitFirebase(ctx, cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := handler.InitStorage(ctx, app, cfg.FirebaseBucket); err != nil {
+		log.Fatal(err)
+	}
+
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           routes.SetupRoutes(cfg),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal("Server failed to start: ", err)
 	}
 }

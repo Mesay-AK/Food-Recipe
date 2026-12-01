@@ -1,21 +1,20 @@
 package authentication
 
 import (
+	"errors"
 	"fmt"
 	"food-recipe/database"
 	"food-recipe/handler"
 	"food-recipe/models"
-
 )
 
-
-func RegisterUser(name, email, password string) (error) {
+func RegisterUser(name, email, password string) error {
 
 	user := models.User{
 		Name:     name,
 		Email:    email,
 		Password: password,
-		Role:     "user",  
+		Role:     "user",
 	}
 
 	err := models.ValidateUser(user)
@@ -24,8 +23,11 @@ func RegisterUser(name, email, password string) (error) {
 	}
 
 	_, err = database.GetUserByEmail(email)
-	if err == nil {
+	switch {
+	case err == nil:
 		return fmt.Errorf("email already exists")
+	case !errors.Is(err, database.ErrUserNotFound):
+		return fmt.Errorf("checking existing user: %w", err) // e.g. Hasura down: don't proceed
 	}
 
 	hashedPassword, err := handler.HashPassword(password)
@@ -40,9 +42,5 @@ func RegisterUser(name, email, password string) (error) {
 		return fmt.Errorf("failed to insert user: %w", err)
 	}
 
-
 	return nil
 }
-
-
-

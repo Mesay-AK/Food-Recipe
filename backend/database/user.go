@@ -1,270 +1,180 @@
 package database
 
 import (
-    "fmt"
-    "food-recipe/models"
-    "github.com/machinebox/graphql"
+	"errors"
+	"fmt"
 	"time"
-	"context"
-    "errors"
+
+	"food-recipe/models"
 )
-
-var client = graphql.NewClient("https://your-hasura-instance.com/v1/graphql")
-
 
 var ErrUserNotFound = errors.New("user not found")
 
-func GetUserByEmail(email string) (models.User, error) {
-    req := graphql.NewRequest(`
-        query($email: String!) {
-            users(where: {email: {_eq: $email}}) {
-                id
-                username
-                email
-                password
-                role
-            }
-        }
-    `)
-
-    req.Var("email", email)
-
-    var respData struct {
-        Users []models.User `json:"users"`
-    }
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-
-    if err := client.Run(ctx, req, &respData); err != nil {
-        return models.User{}, fmt.Errorf("failed to fetch user: %w", err)
-    }
-
-    if len(respData.Users) == 0 {
-        return models.User{}, ErrUserNotFound
-    }
-
-    return respData.Users[0], nil
+func getUser(where map[string]interface{}) (models.User, error) {
+	const q = `
+		query ($where: users_bool_exp!) {
+			users(where: $where, limit: 1) { id name email password role }
+		}`
+	var res struct {
+		Users []models.User `json:"users"`
+	}
+	if err := hasuraQuery(q, map[string]interface{}{"where": where}, &res); err != nil {
+		return models.User{}, fmt.Errorf("failed to fetch user: %w", err)
+	}
+	if len(res.Users) == 0 {
+		return models.User{}, ErrUserNotFound
+	}
+	return res.Users[0], nil
 }
+
+func GetUserByEmail(email string) (models.User, error) { return getUser(eq("email", email)) }
+func GetUserByID(id string) (models.User, error)       { return getUser(eq("id", id)) }
 
 func InsertUserIntoHasura(user models.User) (models.User, error) {
-    req := graphql.NewRequest(`
-        mutation($name: String!, $email: String!, $password: String!) {
-            insert_users_one(object: {name: $name, email: $email, password: $password}) {
-                id
-                username
-                email
-                role
-            }
-        }
-    `)
-
-    req.Var("name", user.Name)
-    req.Var("email", user.Email)
-    req.Var("password", user.Password)
-    req.Var("role", user.Role) 
-
-    var respData struct {
-        InsertUser models.User `json:"insert_users_one"`
-    }
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-    if err := client.Run(ctx, req, &respData); err != nil {
-        return models.User{}, fmt.Errorf("failed to insert user: %w", err)
-    }
-
-    return respData.InsertUser, nil
+	const q = `
+		mutation ($object: users_insert_input!) {
+			insert_users_one(object: $object) { id name email role }
+		}`
+	vars := map[string]interface{}{"object": map[string]interface{}{
+		"name": user.Name, "email": user.Email, "password": user.Password, "role": user.Role,
+	}}
+	var res struct {
+		User models.User `json:"insert_users_one"`
+	}
+	if err := hasuraQuery(q, vars, &res); err != nil {
+		return models.User{}, fmt.Errorf("failed to insert user: %w", err)
+	}
+	return res.User, nil
 }
-
-
 
 func StoreRefreshToken(userID, refreshToken string) error {
-    expiration := time.Now().Add(time.Hour * 24 * 7)
-
-
-    err := RemoveOldRefreshTokens(userID)
-    if err != nil {
-        return fmt.Errorf("failed to remove old refresh tokens: %w", err)
-    }
-
-    req := graphql.NewRequest(`
-        mutation ($user_id: uuid!, $token: String!, $expires_at: timestamptz!) {
-            insert_refresh_tokens(objects: { user_id: $user_id, token: $token, expires_at: $expires_at }) {
-                affected_rows
-            }
-        }
-    `)
-
-    req.Var("user_id", userID)
-    req.Var("token", refreshToken)
-    req.Var("expires_at", expiration)
-
-    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-    defer cancel()
-
-    if err := client.Run(ctx, req, nil); err != nil {
-        return fmt.Errorf("failed to store refresh token: %w", err)
-    }
-
-    return nil
-}
-
-func RemoveOldRefreshTokens(userID string) error {
-    req := graphql.NewRequest(`
-        mutation ($user_id: uuid!) {
-            delete_refresh_tokens(where: { user_id: { _eq: $user_id } }) {
-                affected_rows
-            }
-        }
-    `)
-
-    req.Var("user_id", userID)
-
-    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-    defer cancel()
-
-    if err := client.Run(ctx, req, nil); err != nil {
-        return fmt.Errorf("failed to remove old refresh tokens: %w", err)
-    }
-
-    return nil
-}
-
-func DeleteRefreshToken(token string) error {
-	req := graphql.NewRequest(`
-        mutation ($token: String!) {
-            delete_refresh_tokens(where: {token: {_eq: $token}}) {
-                affected_rows
-            }
-        }
-    `)
-
-	req.Var("token", token)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	return client.Run(ctx, req, nil)
-}
-
-func ValidateRefreshToken(token string) (string, string, string, error) {
-    req := graphql.NewRequest(`
-        query ($token: String!) {
-            refresh_tokens(where: {token: {_eq: $token}}) {
-                user {
-                    id
-                    name
-                    email
-                }
-                expires_at
-            }
-        }
-    `)
-
-    req.Var("token", token)
-
-    var respData struct {
-        RefreshTokens []struct {
-            User struct {
-                ID    string `json:"id"`
-                Name  string `json:"name"`
-                Email string `json:"email"`
-            } `json:"user"`
-            ExpiresAt string `json:"expires_at"`
-        } `json:"refresh_tokens"`
-    }
-
-    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-    defer cancel()
-
-    if err := client.Run(ctx, req, &respData); err != nil {
-        return "", "", "", fmt.Errorf("failed to validate refresh token: %w", err)
-    }
-
-    if len(respData.RefreshTokens) == 0 {
-        return "", "", "", fmt.Errorf("refresh token not found")
-    }
-
-    expirationTime, err := time.Parse(time.RFC3339, respData.RefreshTokens[0].ExpiresAt)
-    if err != nil || time.Now().After(expirationTime) {
-        return "", "", "", fmt.Errorf("refresh token has expired")
-    }
-
-    user := respData.RefreshTokens[0].User
-    return user.ID, user.Name, user.Email, nil
-}
-
-func StorePasswordResetRequest(userID, resetToken string) error {
-	expirationTime := time.Now().Add(24 * time.Hour)
-	req := graphql.NewRequest(`
-		mutation($user_id: String!, $token: String!, $expires_at: timestamptz!) {
-			insert_reset_requests(objects: {user_id: $user_id, token: $token, expiration_time: $expires_at}) {
-				affected_rows
-			}
-		}
-	`)
-	req.Var("user_id", userID)
-	req.Var("token", resetToken)
-	req.Var("expires_at", expirationTime)
-
-	if err := client.Run(context.Background(), req, nil); err != nil {
-		return fmt.Errorf("failed to store reset request: %w", err)
+	if err := RemoveOldRefreshTokens(userID); err != nil {
+		return fmt.Errorf("failed to remove old refresh tokens: %w", err)
 	}
-
+	const q = `
+		mutation ($object: refresh_tokens_insert_input!) {
+			insert_refresh_tokens_one(object: $object) { __typename }
+		}`
+	vars := map[string]interface{}{"object": map[string]interface{}{
+		"user_id": userID, "token": refreshToken, "expires_at": time.Now().Add(7 * 24 * time.Hour),
+	}}
+	if err := hasuraQuery(q, vars, nil); err != nil {
+		return fmt.Errorf("failed to store refresh token: %w", err)
+	}
 	return nil
 }
 
-func ValidatePasswordResetToken(token string) (string, error) {
-	req := graphql.NewRequest(`
-		query($token: String!) {
-			reset_requests(where: {token: {_eq: $token}}) {
-				user_id
-				expiration_time
-			}
-		}
-	`)
-	req.Var("token", token)
-
-	var respData struct {
-		ResetRequests []struct {
-			UserID        string    `json:"user_id"`
-			ExpirationTime time.Time `json:"expiration_time"`
-		}
-	}
-
-	if err := client.Run(context.Background(), req, &respData); err != nil {
-		return "", fmt.Errorf("failed to validate reset token: %w", err)
-	}
-
-	if len(respData.ResetRequests) == 0 {
-		return "", fmt.Errorf("invalid token")
-	}
-
-
-	if time.Now().After(respData.ResetRequests[0].ExpirationTime) {
-		return "", fmt.Errorf("token expired")
-	}
-
-	return respData.ResetRequests[0].UserID, nil
+// RemoveOldRefreshTokens deletes every refresh token of the user (also used to
+// revoke all sessions after a password reset).
+func RemoveOldRefreshTokens(userID string) error {
+	const q = `
+		mutation ($where: refresh_tokens_bool_exp!) {
+			delete_refresh_tokens(where: $where) { affected_rows }
+		}`
+	return hasuraQuery(q, map[string]interface{}{"where": eq("user_id", userID)}, nil)
 }
 
+func DeleteRefreshToken(token string) error {
+	const q = `
+		mutation ($where: refresh_tokens_bool_exp!) {
+			delete_refresh_tokens(where: $where) { affected_rows }
+		}`
+	return hasuraQuery(q, map[string]interface{}{"where": eq("token", token)}, nil)
+}
+
+func ValidateRefreshToken(token string) (string, string, string, error) {
+	const q = `
+		query ($where: refresh_tokens_bool_exp!) {
+			refresh_tokens(where: $where, limit: 1) {
+				user { id name email }
+				expires_at
+			}
+		}`
+	var res struct {
+		RefreshTokens []struct {
+			User struct {
+				ID    string `json:"id"`
+				Name  string `json:"name"`
+				Email string `json:"email"`
+			} `json:"user"`
+			ExpiresAt time.Time `json:"expires_at"`
+		} `json:"refresh_tokens"`
+	}
+	if err := hasuraQuery(q, map[string]interface{}{"where": eq("token", token)}, &res); err != nil {
+		return "", "", "", fmt.Errorf("failed to validate refresh token: %w", err)
+	}
+	if len(res.RefreshTokens) == 0 {
+		return "", "", "", errors.New("refresh token not found")
+	}
+	rt := res.RefreshTokens[0]
+	if time.Now().After(rt.ExpiresAt) {
+		return "", "", "", errors.New("refresh token has expired")
+	}
+	return rt.User.ID, rt.User.Name, rt.User.Email, nil
+}
+
+// StorePasswordResetRequest stores the HASH of a reset token.
+func StorePasswordResetRequest(userID, tokenHash string, ttl time.Duration) error {
+	const q = `
+		mutation ($object: reset_requests_insert_input!) {
+			insert_reset_requests_one(object: $object) { __typename }
+		}`
+	vars := map[string]interface{}{"object": map[string]interface{}{
+		"user_id": userID, "token": tokenHash, "expiration_time": time.Now().Add(ttl),
+	}}
+	if err := hasuraQuery(q, vars, nil); err != nil {
+		return fmt.Errorf("failed to store reset request: %w", err)
+	}
+	return nil
+}
+
+var ErrInvalidResetToken = errors.New("invalid or expired reset token")
+
+// ConsumePasswordResetToken atomically deletes the token (single use) and returns
+// the owning user id if it had not expired.
+func ConsumePasswordResetToken(tokenHash string) (string, error) {
+	const q = `
+		mutation ($where: reset_requests_bool_exp!) {
+			delete_reset_requests(where: $where) {
+				returning { user_id expiration_time }
+			}
+		}`
+	var res struct {
+		Delete struct {
+			Returning []struct {
+				UserID         string    `json:"user_id"`
+				ExpirationTime time.Time `json:"expiration_time"`
+			} `json:"returning"`
+		} `json:"delete_reset_requests"`
+	}
+	if err := hasuraQuery(q, map[string]interface{}{"where": eq("token", tokenHash)}, &res); err != nil {
+		return "", fmt.Errorf("failed to consume reset token: %w", err)
+	}
+	if len(res.Delete.Returning) == 0 || time.Now().After(res.Delete.Returning[0].ExpirationTime) {
+		return "", ErrInvalidResetToken
+	}
+	return res.Delete.Returning[0].UserID, nil
+}
 
 func UpdateUserPassword(userID, hashedPassword string) error {
-	req := graphql.NewRequest(`
-		mutation($user_id: String!, $password: String!) {
-			update_users(where: {id: {_eq: $user_id}}, _set: {password: $password}) {
-				affected_rows
-			}
-		}
-	`)
-	req.Var("user_id", userID)
-	req.Var("password", hashedPassword)
-
-	if err := client.Run(context.Background(), req, nil); err != nil {
+	const q = `
+		mutation ($where: users_bool_exp!, $set: users_set_input!) {
+			update_users(where: $where, _set: $set) { affected_rows }
+		}`
+	vars := map[string]interface{}{
+		"where": eq("id", userID),
+		"set":   map[string]interface{}{"password": hashedPassword},
+	}
+	var res struct {
+		Update struct {
+			AffectedRows int `json:"affected_rows"`
+		} `json:"update_users"`
+	}
+	if err := hasuraQuery(q, vars, &res); err != nil {
 		return fmt.Errorf("failed to update password: %w", err)
 	}
-
+	if res.Update.AffectedRows != 1 {
+		return ErrUserNotFound
+	}
 	return nil
 }
