@@ -8,6 +8,7 @@ import (
 
 	"food-recipe/internal/domain"
 	"food-recipe/internal/service/auth"
+	"food-recipe/internal/transport/rest/apierror"
 
 	"github.com/gin-gonic/gin"
 )
@@ -51,63 +52,54 @@ type resetPasswordRequest struct {
 
 func (s *Server) register(c *gin.Context) {
 	var req registerRequest
-	if !bindJSON(c, &req) {
-		fail(c, http.StatusBadRequest, "name, email and password are required")
+	if err := bindJSON(c, &req); err != nil {
+		badRequest(c, err, "name, email and password are required")
 		return
 	}
 	err := s.deps.Auth.Register(c.Request.Context(), auth.RegisterInput{Name: req.Name, Email: req.Email, Password: req.Password})
-	switch {
-	case err == nil:
-		c.JSON(http.StatusCreated, gin.H{"message": "registration complete"})
-	case errors.Is(err, domain.ErrInvalidInput):
-		fail(c, http.StatusBadRequest, err.Error())
-	case errors.Is(err, domain.ErrEmailTaken):
-		fail(c, http.StatusConflict, err.Error())
-	default:
-		serverError(c, http.StatusInternalServerError, "Registration failed", "register failed", err)
+	if err != nil {
+		respondError(c, err)
+		return
 	}
+	c.JSON(http.StatusCreated, gin.H{"message": "registration complete"})
 }
 
 func (s *Server) login(c *gin.Context) {
 	var req loginRequest
-	if !bindJSON(c, &req) {
-		fail(c, http.StatusBadRequest, "Invalid input")
+	if err := bindJSON(c, &req); err != nil {
+		badRequest(c, err, "email and password are required")
 		return
 	}
 	sess, err := s.deps.Auth.Login(c.Request.Context(), req.Email, req.Password)
-	switch {
-	case err == nil:
-		startSession(c, sess)
-	case errors.Is(err, domain.ErrInvalidCredentials):
-		fail(c, http.StatusUnauthorized, err.Error())
-	default:
-		serverError(c, http.StatusInternalServerError, "Login failed", "login failed", err)
+	if err != nil {
+		respondError(c, err)
+		return
 	}
+	startSession(c, sess)
 }
 
 // refresh rotates the refresh token: the cookie is replaced on every call.
 func (s *Server) refresh(c *gin.Context) {
 	cookie, err := c.Cookie(refreshCookieName)
 	if err != nil || cookie == "" {
-		fail(c, http.StatusUnauthorized, "No refresh token provided")
+		apierror.Write(c, http.StatusUnauthorized, apierror.InvalidRefreshToken, "No refresh token provided")
 		return
 	}
 	sess, err := s.deps.Auth.Refresh(c.Request.Context(), cookie)
-	switch {
-	case err == nil:
-		startSession(c, sess)
-	case errors.Is(err, domain.ErrInvalidRefreshToken):
-		setRefreshCookie(c, "", -1)
-		fail(c, http.StatusUnauthorized, "Invalid refresh token")
-	default:
-		serverError(c, http.StatusInternalServerError, "Could not refresh session", "refresh failed", err)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvalidRefreshToken) {
+			setRefreshCookie(c, "", -1) // a rejected token is dead; don't let the browser resend it
+		}
+		respondError(c, err)
+		return
 	}
+	startSession(c, sess)
 }
 
 func (s *Server) logout(c *gin.Context) {
 	if refreshToken, err := c.Cookie(refreshCookieName); err == nil && refreshToken != "" {
 		if err := s.deps.Auth.Logout(c.Request.Context(), refreshToken); err != nil {
-			serverError(c, http.StatusInternalServerError, "Failed to log out", "logout failed", err)
+			respondError(c, err)
 			return
 		}
 	}
@@ -118,8 +110,8 @@ func (s *Server) logout(c *gin.Context) {
 
 func (s *Server) forgotPassword(c *gin.Context) {
 	var req forgotPasswordRequest
-	if !bindJSON(c, &req) {
-		fail(c, http.StatusBadRequest, "Invalid request body")
+	if err := bindJSON(c, &req); err != nil {
+		badRequest(c, err, "email is required")
 		return
 	}
 	// Done in the background so response time doesn't reveal whether the address is
@@ -132,19 +124,13 @@ func (s *Server) forgotPassword(c *gin.Context) {
 
 func (s *Server) resetPassword(c *gin.Context) {
 	var req resetPasswordRequest
-	if !bindJSON(c, &req) {
-		fail(c, http.StatusBadRequest, "Invalid request body")
+	if err := bindJSON(c, &req); err != nil {
+		badRequest(c, err, "token and password are required")
 		return
 	}
-	err := s.deps.Auth.ResetPassword(c.Request.Context(), req.Token, req.Password)
-	switch {
-	case err == nil:
-		c.JSON(http.StatusOK, gin.H{"message": "Password reset successfully"})
-	case errors.Is(err, domain.ErrInvalidInput):
-		fail(c, http.StatusBadRequest, err.Error())
-	case errors.Is(err, domain.ErrInvalidResetToken):
-		fail(c, http.StatusBadRequest, "Invalid or expired reset token")
-	default:
-		serverError(c, http.StatusInternalServerError, "Error while resetting password", "reset password failed", err)
+	if err := s.deps.Auth.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {
+		respondError(c, err)
+		return
 	}
+	c.JSON(http.StatusOK, gin.H{"message": "Password reset successfully"})
 }

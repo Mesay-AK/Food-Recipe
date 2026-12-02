@@ -6,6 +6,8 @@ import (
 
 	"food-recipe/internal/domain"
 
+	"food-recipe/internal/transport/rest/apierror"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,13 +29,13 @@ func RequireAuth(tokens AccessTokenParser) gin.HandlerFunc {
 		header := c.GetHeader("Authorization")
 		scheme, token, ok := strings.Cut(header, " ")
 		if !ok || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(token) == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing or malformed authorization header"})
+			apierror.Write(c, http.StatusUnauthorized, apierror.Unauthorized, "Missing or malformed authorization header")
 			return
 		}
 
 		principal, err := tokens.ParseAccess(strings.TrimSpace(token))
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired token"})
+			apierror.Write(c, http.StatusUnauthorized, apierror.Unauthorized, "Invalid or expired token")
 			return
 		}
 

@@ -5,6 +5,8 @@ import (
 	"crypto/subtle"
 	"net/http"
 
+	"food-recipe/internal/transport/rest/apierror"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -16,7 +18,7 @@ func RequireWebhookSecret(secret string) gin.HandlerFunc {
 		got := sha256.Sum256([]byte(c.GetHeader("X-Webhook-Secret")))
 		// Hash first so the comparison is constant-time regardless of length.
 		if secret == "" || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+			apierror.Write(c, http.StatusUnauthorized, apierror.Unauthorized, "Unauthorized")
 			return
 		}
 		c.Next()

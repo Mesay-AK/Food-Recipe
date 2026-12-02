@@ -181,6 +181,26 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]interface{}
 	return m
 }
 
+// errorOf returns "code: message" of a standard error response, failing the test if the
+// body doesn't follow the standard format.
+func errorOf(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body struct {
+		Error struct {
+			Code      string `json:"code"`
+			Message   string `json:"message"`
+			RequestID string `json:"request_id"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Error.Code == "" || body.Error.Message == "" {
+		t.Fatalf("not a standard error body (%d): %s", rec.Code, rec.Body.String())
+	}
+	if want := rec.Header().Get("X-Request-ID"); body.Error.RequestID == "" || body.Error.RequestID != want {
+		t.Fatalf("request_id %q does not match X-Request-ID %q", body.Error.RequestID, want)
+	}
+	return body.Error.Code + ": " + body.Error.Message
+}
+
 func expect(t *testing.T, rec *httptest.ResponseRecorder, want int) {
 	t.Helper()
 	if rec.Code != want {
@@ -232,7 +252,8 @@ func TestAuthJourney(t *testing.T) {
 	unknown := c.do("POST", v1+"/auth/login", map[string]string{"email": "nobody@x.co", "password": "wrong-password"}, nil)
 	expect(t, wrong, 401)
 	expect(t, unknown, 401)
-	if wrong.Body.String() != unknown.Body.String() {
+	// Same code and message (request ids legitimately differ).
+	if errorOf(t, wrong) != errorOf(t, unknown) {
 		t.Fatalf("login responses differ:\n%s\n%s", wrong.Body, unknown.Body)
 	}
 
@@ -566,5 +587,79 @@ func TestRoutesAreVersionedAndBodiesAreBounded(t *testing.T) {
 
 	// JSON bodies are capped, so a huge payload is rejected rather than buffered.
 	huge := []byte(`{"email":"a@b.co","password":"` + strings.Repeat("x", 2<<20) + `"}`)
-	expect(t, c.do("POST", v1+"/auth/login", huge, map[string]string{"Content-Type": "application/json"}), 400)
+	expect(t, c.do("POST", v1+"/auth/login", huge, map[string]string{"Content-Type": "application/json"}), 413)
+}
+
+// Every failure, whichever layer produces it, uses the same body and stable codes.
+func TestErrorResponsesAreStandardised(t *testing.T) {
+	h := newHarness(t)
+	h.db.AddRecipe(1, "chef-id", "Doro Wat", "150")
+	h.db.AddRecipe(2, "chef-id", "Free salad", "0")
+	c := h.newClient()
+	c.signup("Buyer", "buyer@x.co")
+	anon := h.newClient()
+
+	cases := []struct {
+		name   string
+		rec    *httptest.ResponseRecorder
+		status int
+		code   string
+	}{
+		{"malformed body", c.do("POST", v1+"/auth/login", []byte("{"), map[string]string{"Content-Type": "application/json"}), 400, "invalid_request"},
+		{"rule violation", c.do("POST", v1+"/auth/register", map[string]string{"name": "ab", "email": "x@y.co", "password": "correct-horse"}, nil), 400, "invalid_input"},
+		{"duplicate", c.do("POST", v1+"/auth/register", map[string]string{"name": "Buyer", "email": "buyer@x.co", "password": "correct-horse"}, nil), 409, "email_taken"},
+		{"bad credentials", anon.do("POST", v1+"/auth/login", map[string]string{"email": "no@x.co", "password": "wrong-password"}, nil), 401, "invalid_credentials"},
+		{"missing token", anon.do("POST", v1+"/recipes", nil, nil), 401, "unauthorized"},
+		{"no refresh cookie", anon.do("POST", v1+"/auth/refresh", nil, nil), 401, "invalid_refresh_token"},
+		{"bad reset token", anon.do("POST", v1+"/auth/reset-password", map[string]string{"token": "nope-nope", "password": "brand-new-password"}, nil), 400, "invalid_reset_token"},
+		{"unknown recipe", c.do("POST", v1+"/payments", map[string]int{"recipe_id": 99}, nil), 404, "not_found"},
+		{"not for sale", c.do("POST", v1+"/payments", map[string]int{"recipe_id": 2}, nil), 400, "not_for_sale"},
+		{"bad id param", c.do("DELETE", v1+"/recipes/abc/images/1", nil, nil), 400, "invalid_request"},
+		{"missing image", c.do("DELETE", v1+"/recipes/1/images/99999", nil, nil), 404, "not_found"},
+		{"bad webhook secret", anon.do("POST", v1+"/webhooks/hasura/user-registered", map[string]string{}, nil), 401, "unauthorized"},
+		{"bad chapa signature", anon.do("POST", v1+"/webhooks/chapa", []byte("{}"), nil), 401, "invalid_signature"},
+		{"unknown route", anon.do("GET", "/nope", nil, nil), 404, "not_found"},
+		{"wrong method", anon.do("GET", v1+"/auth/login", nil, nil), 405, "method_not_allowed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			expect(t, tc.rec, tc.status)
+			if got := errorOf(t, tc.rec); !strings.HasPrefix(got, tc.code+": ") {
+				t.Fatalf("code: got %q, want %s", got, tc.code)
+			}
+		})
+	}
+
+	// Rate limiting and readiness use the same format.
+	for i := 0; i < 6; i++ {
+		anon.do("POST", v1+"/auth/login", map[string]string{"email": "no@x.co", "password": "wrong-password"}, nil)
+	}
+	limited := anon.do("POST", v1+"/auth/login", map[string]string{"email": "no@x.co", "password": "wrong-password"}, nil)
+	expect(t, limited, 429)
+	if got := errorOf(t, limited); !strings.HasPrefix(got, "too_many_requests: ") {
+		t.Fatal(got)
+	}
+	h.db.PingErr = errors.New("down")
+	notReady := c.do("GET", "/readyz", nil, nil)
+	expect(t, notReady, 503)
+	if got := errorOf(t, notReady); !strings.HasPrefix(got, "service_unavailable: ") {
+		t.Fatal(got)
+	}
+}
+
+// Internal failures never leak their cause to the client.
+func TestInternalErrorsAreOpaque(t *testing.T) {
+	h := newHarness(t)
+	c := h.newClient()
+	c.signup("Buyer", "buyer@x.co")
+	h.db.Failures["GetUserByEmail"] = errors.New("pq: password authentication failed for user hasura_admin")
+
+	rec := h.newClient().do("POST", v1+"/auth/login", map[string]string{"email": "buyer@x.co", "password": "correct-horse"}, nil)
+	expect(t, rec, 500)
+	if got := errorOf(t, rec); got != "internal_error: Internal server error" {
+		t.Fatal(got)
+	}
+	if strings.Contains(rec.Body.String(), "hasura_admin") {
+		t.Fatalf("internal detail leaked: %s", rec.Body)
+	}
 }

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"food-recipe/internal/transport/rest/apierror"
+
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 )
@@ -56,7 +58,7 @@ func RateLimit(every time.Duration, burst int) gin.HandlerFunc {
 
 		if delay > 0 {
 			c.Header("Retry-After", strconv.Itoa(int(math.Ceil(delay.Seconds()))))
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "Too many requests, try again later"})
+			apierror.Write(c, http.StatusTooManyRequests, apierror.TooManyRequests, "Too many requests, try again later")
 			return
 		}
 		c.Next()

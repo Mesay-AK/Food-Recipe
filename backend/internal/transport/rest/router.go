@@ -14,6 +14,7 @@ import (
 	"food-recipe/internal/service/auth"
 	"food-recipe/internal/service/notification"
 	"food-recipe/internal/service/recipe"
+	"food-recipe/internal/transport/rest/apierror"
 	"food-recipe/internal/transport/rest/middleware"
 
 	"github.com/gin-contrib/cors"
@@ -88,7 +89,10 @@ const APIPrefix = "/api/v1"
 func NewRouter(opts Options, deps Deps) (http.Handler, error) {
 	s := &Server{deps: deps}
 	router := gin.New()
-	router.Use(middleware.RequestID(), middleware.RequestLogger(), gin.Recovery())
+	router.Use(middleware.RequestID(), middleware.RequestLogger(), gin.CustomRecovery(recoverPanic))
+	router.NoRoute(notFoundHandler)
+	router.NoMethod(methodNotAllowedHandler)
+	router.HandleMethodNotAllowed = true
 	router.MaxMultipartMemory = 8 << 20
 	if err := router.SetTrustedProxies(opts.TrustedProxies); err != nil {
 		return nil, fmt.Errorf("invalid trusted proxies: %w", err)
@@ -111,7 +115,7 @@ func NewRouter(opts Options, deps Deps) (http.Handler, error) {
 	router.GET("/readyz", func(c *gin.Context) {
 		if err := s.deps.Ready.Ping(c.Request.Context()); err != nil {
 			slog.Warn("readiness check failed", "error", err)
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unavailable"})
+			apierror.Write(c, http.StatusServiceUnavailable, apierror.ServiceUnavailable, "Dependency unavailable")
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ready"})

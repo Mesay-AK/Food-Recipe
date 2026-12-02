@@ -83,13 +83,13 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (domain.Recipe, er
 	title, description := strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
 	switch {
 	case title == "" || utf8.RuneCountInString(title) > maxTitleLen:
-		return domain.Recipe{}, fmt.Errorf("%w: title is required (max %d characters)", domain.ErrInvalidInput, maxTitleLen)
+		return domain.Recipe{}, domain.Invalid("title is required (max %d characters)", maxTitleLen)
 	case utf8.RuneCountInString(description) > maxDescriptionLen:
-		return domain.Recipe{}, fmt.Errorf("%w: description too long (max %d characters)", domain.ErrInvalidInput, maxDescriptionLen)
+		return domain.Recipe{}, domain.Invalid("description too long (max %d characters)", maxDescriptionLen)
 	case len(in.Images) == 0:
-		return domain.Recipe{}, fmt.Errorf("%w: at least one image is required", domain.ErrInvalidInput)
+		return domain.Recipe{}, domain.Invalid("at least one image is required")
 	case len(in.Images) > MaxImagesPerRecipe:
-		return domain.Recipe{}, fmt.Errorf("%w: at most %d images are allowed", domain.ErrInvalidInput, MaxImagesPerRecipe)
+		return domain.Recipe{}, domain.Invalid("at most %d images are allowed", MaxImagesPerRecipe)
 	}
 
 	var uploaded []domain.RecipeImage
@@ -159,13 +159,13 @@ func DetectImageType(head []byte) (contentType, ext string, err error) {
 	contentType = http.DetectContentType(head)
 	ext, ok := allowedImageTypes[contentType]
 	if !ok {
-		return "", "", fmt.Errorf("%w: only JPEG, PNG and WebP images are allowed", domain.ErrInvalidImage)
+		return "", "", domain.InvalidImage("only JPEG, PNG and WebP images are allowed")
 	}
 	return contentType, ext, nil
 }
 
 func tooLarge() error {
-	return fmt.Errorf("%w: file exceeds %d MB", domain.ErrInvalidImage, MaxImageBytes>>20)
+	return domain.InvalidImage("file exceeds %d MB", MaxImageBytes>>20)
 }
 
 // limitedReader fails (rather than silently truncating) once more than `left` bytes

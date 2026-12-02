@@ -13,20 +13,9 @@ import (
 const maxJSONBody = 1 << 20
 
 // bindJSON decodes the body into dst, enforcing the size cap and the `binding` tags.
-func bindJSON(c *gin.Context, dst any) bool {
+func bindJSON(c *gin.Context, dst any) error {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxJSONBody)
-	return c.ShouldBindJSON(dst) == nil
-}
-
-func fail(c *gin.Context, status int, message string) {
-	c.JSON(status, gin.H{"error": message})
-}
-
-// serverError logs the real cause and answers with a generic message, so internals
-// never reach the client.
-func serverError(c *gin.Context, status int, message, logMsg string, err error, attrs ...any) {
-	slog.ErrorContext(c.Request.Context(), logMsg, append(attrs, "error", err)...)
-	fail(c, status, message)
+	return c.ShouldBindJSON(dst)
 }
 
 // detached runs fn in the background with its own deadline. The request context is

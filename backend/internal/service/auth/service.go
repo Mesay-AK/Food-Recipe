@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -103,7 +104,7 @@ func NewService(store Store, tokens Tokens, mailer Mailer, opts ...Option) (*Ser
 
 func validatePassword(password string) error {
 	if utf8.RuneCountInString(password) < minPasswordLen || len(password) > maxPasswordLen {
-		return fmt.Errorf("%w: password must be %d-%d characters", domain.ErrInvalidInput, minPasswordLen, maxPasswordLen)
+		return domain.Invalid("password must be %d-%d characters", minPasswordLen, maxPasswordLen)
 	}
 	return nil
 }
@@ -113,9 +114,9 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) error {
 	if err := validate.Struct(in); err != nil {
 		var verrs validator.ValidationErrors
 		if errors.As(err, &verrs) {
-			return fmt.Errorf("%w: field '%s' failed validation: %s", domain.ErrInvalidInput, verrs[0].Field(), verrs[0].Tag())
+			return domain.Invalid("%s is invalid (%s)", strings.ToLower(verrs[0].Field()), verrs[0].Tag())
 		}
-		return fmt.Errorf("%w: %v", domain.ErrInvalidInput, err)
+		return domain.Invalid("invalid registration details")
 	}
 	if err := validatePassword(in.Password); err != nil {
 		return err

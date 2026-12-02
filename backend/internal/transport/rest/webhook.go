@@ -5,6 +5,7 @@ import (
 
 	"food-recipe/internal/domain"
 	"food-recipe/internal/service/notification"
+	"food-recipe/internal/transport/rest/apierror"
 
 	"github.com/gin-gonic/gin"
 )
@@ -36,14 +37,14 @@ type purchaseConfirmedEvent struct {
 
 func (s *Server) userRegisteredWebhook(c *gin.Context) {
 	var ev userRegisteredEvent
-	if !bindJSON(c, &ev) {
-		fail(c, http.StatusBadRequest, "Invalid payload")
+	if err := bindJSON(c, &ev); err != nil {
+		badRequest(c, err, "Invalid payload")
 		return
 	}
 	user := ev.Event.Data.New
 	if err := s.deps.Notifications.Welcome(c.Request.Context(), user.Name, user.Email); err != nil {
 		// 5xx so Hasura retries the event.
-		serverError(c, http.StatusInternalServerError, "Failed to send email", "welcome email failed", err)
+		respondError(c, err, withFallback(http.StatusInternalServerError, apierror.Internal, "Failed to send email"))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Welcome email sent successfully"})
@@ -51,8 +52,8 @@ func (s *Server) userRegisteredWebhook(c *gin.Context) {
 
 func (s *Server) purchaseConfirmedWebhook(c *gin.Context) {
 	var ev purchaseConfirmedEvent
-	if !bindJSON(c, &ev) {
-		fail(c, http.StatusBadRequest, "Invalid payload")
+	if err := bindJSON(c, &ev); err != nil {
+		badRequest(c, err, "Invalid payload")
 		return
 	}
 	p := ev.Event.Data.New
@@ -61,7 +62,7 @@ func (s *Server) purchaseConfirmedWebhook(c *gin.Context) {
 	})
 	switch {
 	case err != nil:
-		serverError(c, http.StatusInternalServerError, "Failed to send email", "purchase email failed", err)
+		respondError(c, err, withFallback(http.StatusInternalServerError, apierror.Internal, "Failed to send email"))
 	case !sent:
 		c.JSON(http.StatusOK, gin.H{"message": "Purchase not completed, no email sent"})
 	default:
