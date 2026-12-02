@@ -18,13 +18,18 @@ services:
       retries: 10
 
   hasura:
-    image: hasura/graphql-engine:v2.40.1
+    # The cli-migrations image applies ./hasura/migrations and ./hasura/metadata on start,
+    # so a fresh checkout gets the exact schema, permissions and API with one command.
+    image: hasura/graphql-engine:v2.40.1.cli-migrations-v3
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
+    volumes:
+      - ./hasura/migrations:/hasura-migrations:ro
+      - ./hasura/metadata:/hasura-metadata:ro
     environment:
       HASURA_GRAPHQL_DATABASE_URL: ${HASURA_GRAPHQL_DATABASE_URL}
       # Keep the console off outside local development.
@@ -37,7 +42,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
-      start_period: 10s
+      start_period: 30s # migrations run before the server starts listening
 
   backend:
     build:
@@ -49,7 +54,7 @@ services:
     depends_on:
       hasura:
         condition: service_healthy
-    # The backend needs the full .env (JWT, SMTP, Chapa, Firebase...). The database
+    # The backend needs the full .env (JWT, SMTP, Chapa, Cloudinary...). The database
     # and Hasura containers above deliberately do not receive those secrets.
     env_file:
       - .env
@@ -60,10 +65,6 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    # If FIREBASE_CREDENTIALS_FILE is used, mount the key read-only, e.g.:
-    # volumes:
-    #   - ./secrets/firebase.json:/run/secrets/firebase.json:ro
-    # and set FIREBASE_CREDENTIALS_FILE=/run/secrets/firebase.json
 
   frontend:
     build:

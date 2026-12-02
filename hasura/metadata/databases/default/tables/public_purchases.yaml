@@ -1,0 +1,19 @@
+table:
+  name: purchases
+  schema: public
+object_relationships:
+  - name: recipe
+    using:
+      foreign_key_constraint_on: recipe_id
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - recipe_id
+        - status
+        - amount
+        - created_at
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id

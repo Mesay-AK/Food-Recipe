@@ -1,4 +1,4 @@
-.PHONY: help fmt fmt-check vet test cover build run docker-build up down fe-install fe-dev fe-check fe-test fe-build fe-docker
+.PHONY: test-integration help fmt fmt-check vet test cover build run docker-build up down fe-install fe-dev fe-check fe-test fe-build fe-docker
 
 BACKEND := backend
 
@@ -16,6 +16,9 @@ vet: ## Static checks
 
 test: ## Unit + end-to-end tests with the race detector
 	cd $(BACKEND) && go test -race -count=1 ./...
+
+test-integration: ## Schema + permission tests against a throwaway Hasura (needs Docker)
+	./hasura/test-integration.sh
 
 cover: ## Coverage summary
 	cd $(BACKEND) && go test -count=1 -coverprofile=/tmp/coverage.out ./... && go tool cover -func=/tmp/coverage.out | tail -n 1

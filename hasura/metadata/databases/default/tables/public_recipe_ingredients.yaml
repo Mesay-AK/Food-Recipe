@@ -1,0 +1,88 @@
+table:
+  name: recipe_ingredients
+  schema: public
+object_relationships:
+  - name: recipe
+    using:
+      foreign_key_constraint_on: recipe_id
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - id
+        - recipe_id
+        - position
+        - name
+        - quantity
+        - unit
+        - note
+      filter:
+        recipe:
+          _or:
+            - price:
+                _is_null: true
+            - price:
+                _eq: 0
+  - role: user
+    permission:
+      columns:
+        - id
+        - recipe_id
+        - position
+        - name
+        - quantity
+        - unit
+        - note
+      filter:
+        recipe:
+          _or:
+            - user_id:
+                _eq: X-Hasura-User-Id
+            - price:
+                _is_null: true
+            - price:
+                _eq: 0
+            - purchases:
+                _and:
+                  - user_id:
+                      _eq: X-Hasura-User-Id
+                  - status:
+                      _eq: success
+insert_permissions:
+  - role: user
+    permission:
+      check:
+        recipe:
+          user_id:
+            _eq: X-Hasura-User-Id
+      columns:
+        - recipe_id
+        - position
+        - name
+        - quantity
+        - unit
+        - note
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - position
+        - name
+        - quantity
+        - unit
+        - note
+      filter:
+        recipe:
+          user_id:
+            _eq: X-Hasura-User-Id
+      check:
+        recipe:
+          user_id:
+            _eq: X-Hasura-User-Id
+delete_permissions:
+  - role: user
+    permission:
+      filter:
+        recipe:
+          user_id:
+            _eq: X-Hasura-User-Id

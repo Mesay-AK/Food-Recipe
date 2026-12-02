@@ -5,9 +5,10 @@ sell premium recipes (payments through [Chapa](https://chapa.co), Ethiopian birr
 
 > **Status: backend in active development.** Authentication, recipe image management,
 > payments and transactional email are implemented and tested in this repository.
-> Everything else in the feature list below is **planned** and is expected to be served
-> by Hasura straight from Postgres; the schema and permissions for it are not in this
-> repository yet. See [Project status](#project-status).
+> The database schema, Hasura API and permissions are in [`hasura/`](hasura) and verified
+> against a live Hasura by an integration suite. Postgres functions/triggers, computed
+> fields, Hasura actions and event triggers are still to come. See
+> [Project status](#project-status).
 
 ## Architecture
 
@@ -18,7 +19,7 @@ flowchart LR
     API -->|GraphQL, admin secret| Hasura
     Hasura --> PG[(PostgreSQL)]
     Hasura -->|event triggers<br/>X-Webhook-Secret| API
-    API -->|images| Storage[(Firebase Storage)]
+    API -->|images| Storage[(Cloudinary)]
     API -->|initialize / verify| Chapa
     Chapa -->|signed webhook| API
     API -->|SMTP| Mail[Mail server]
@@ -41,12 +42,14 @@ flowchart LR
 | Premium recipe purchase via Chapa (initiate, webhook, verify) | Implemented, tested against a fake Chapa HTTP server |
 | Welcome / purchase emails via Hasura event triggers | Implemented, tested |
 | Browse, search, filter by category / time / ingredients, creators | Planned (Hasura) |
-| Recipe steps, ingredients, categories, likes, bookmarks, comments, ratings | Planned (Hasura) |
-| Gating premium recipe content to buyers | Planned — **must be enforced in Hasura permissions**; the API only records purchases |
-| Hasura metadata / migrations in the repo | Missing — see [docs/hasura.md](docs/hasura.md) |
+| Tables and permissions for recipes, steps, ingredients, categories, tags, likes, bookmarks, comments, ratings, purchases | **Done**, tested against live Hasura |
+| Rating average/count trigger, Postgres functions, computed fields, Hasura actions and event triggers | Planned |
+| Gating premium recipe content to buyers | **Done** in Hasura permissions (owner and buyers only), tested |
+| Hasura migrations and metadata in the repo | **Done** — see [docs/hasura.md](docs/hasura.md) |
 
-Not yet verified against live services: Hasura, Chapa (including its webhook signature
-format), SMTP and Firebase. All of them are exercised through fakes in the test suite.
+Verified against a live Hasura (schema, permissions, the Go adapter, and a Go-issued token
+accepted by Hasura). Not yet verified against live services: Chapa (including its webhook
+signature format), SMTP and Cloudinary; those are exercised through fakes in the test suite.
 
 ## Quick start
 
@@ -63,10 +66,10 @@ The server refuses to start with a clear error if configuration is missing or we
 Every variable is documented in [`.env.example`](.env.example). To run the API outside
 Docker: `make run` (reads `backend/.env` or the environment).
 
-Firebase credentials: set `FIREBASE_CREDENTIALS_FILE` to a service-account key (mounted
-read-only into the container, see the comment in `docker-compose.yml`), or run on GCP
-with application default credentials. The bucket's objects must be publicly readable
-because image URLs are plain `storage.googleapis.com` links.
+Images are stored in [Cloudinary](https://cloudinary.com): create a free account, then put
+the cloud name, API key and API secret from its console into `CLOUDINARY_*` in `.env`. The Go
+service signs every upload and delete with the secret, so the secret never reaches a browser;
+delivered images are plain `res.cloudinary.com` HTTPS URLs.
 
 ## API
 
@@ -171,7 +174,7 @@ backend/
     infrastructure/        adapters implementing those interfaces
       hasura/              GraphQL persistence (rows <-> domain types and errors)
       chapa/               payment gateway: wire format, webhook signature
-      firebase/            object storage (plain Put/Delete)
+      cloudinary/          object storage (signed upload/delete)
       jwt/                 token issuing/validation (Hasura claims live here only)
       mailer/              SMTP (STARTTLS, context-aware)
     transport/rest/        HTTP: routes, request/response DTOs, error mapping

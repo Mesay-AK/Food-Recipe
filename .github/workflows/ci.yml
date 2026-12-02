@@ -118,3 +118,18 @@ jobs:
           curl -fsS -o /dev/null -w '%{http_code}\n' localhost:8080/some/spa/route | grep -q 200
           test "$(docker exec fe id -u)" != "0"
           docker rm -f fe
+
+  hasura:
+    name: Hasura schema and permissions
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Migrations and metadata apply cleanly; permission tests pass against a real Hasura
+        run: ./hasura/test-integration.sh

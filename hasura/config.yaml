@@ -1,0 +1,7 @@
+# Settings for the Hasura CLI (run it from this folder). The admin secret is read from the
+# HASURA_GRAPHQL_ADMIN_SECRET environment variable, so it is never written to a file.
+version: 3
+endpoint: http://localhost:8080
+metadata_directory: metadata
+migrations_directory: migrations
+seeds_directory: seeds

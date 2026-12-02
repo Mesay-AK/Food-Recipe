@@ -1,100 +1,127 @@
-# Hasura / Postgres expectations
+# Hasura and the database
 
-The Go API talks to Hasura using GraphQL and **assumes the schema below**. It is
-inferred from the code, not exported from a running instance, so check it against your
-real metadata. Filters and inserts are sent as `*_bool_exp` / `*_insert_input` variables,
-so Hasura coerces values to your actual column types (uuid vs text vs int doesn't matter).
-Table and column *names* do.
+The database schema, the GraphQL API and all permissions live in this repository, under
+[`hasura/`](../hasura), and are applied automatically when the stack starts:
 
-> **TODO:** run `hasura metadata export` and `hasura migrate create --from-server`, and
-> commit the result so the schema is reproducible. Until then this file is the contract.
-
-## Tables and columns used
-
-| Table | Columns the API reads / writes |
-| --- | --- |
-| `users` | `id`, `name`, `email`, `password` (bcrypt hash), `role` |
-| `refresh_tokens` | `user_id`, `token` (SHA-256 hex), `expires_at`; object relationship `user` is **not** required |
-| `reset_requests` | `user_id`, `token` (SHA-256 hex), `expiration_time` |
-| `recipes` | `id`, `user_id` (owner), `title`, `description` (read by `GetRecipe`), `price` (numeric, nullable; null/0 = free) |
-| `recipe_images` | `id`, `recipe_id`, `image_url`, `is_featured`; object relationship **`recipe`** → `recipes` |
-| `purchases` | `id`, `user_id`, `recipe_id`, `amount`, `status` (`pending` \| `success` \| `failed`), `tx_ref`, `created_at` |
-
-Relationships: `recipes.recipe_images` (array) is used when inserting a recipe with its
-images in one mutation; `recipe_images.recipe` (object) is used for ownership checks.
-
-## Constraints to add
-
-The application checks these in code, but the checks race under concurrency:
-
-* `UNIQUE (users.email)` — registration does check-then-insert.
-* `UNIQUE (purchases.tx_ref)`.
-* `UNIQUE (refresh_tokens.token)` and `UNIQUE (reset_requests.token)`.
-* Indexes on `refresh_tokens (user_id)`, `purchases (user_id, recipe_id, status)`.
-* Expired `refresh_tokens` / `reset_requests` rows are only pruned for a user at login;
-  add a scheduled cleanup (Hasura cron trigger or pg_cron).
-
-## JWT integration
-
-Set `HASURA_GRAPHQL_JWT_SECRET` to
-
-```json
-{"type": "HS256", "key": "<same value as JWT_SECRET>", "issuer": "hasura-auth"}
+```
+hasura/
+  config.yaml              settings for the Hasura CLI (endpoint; admin secret comes from the environment)
+  migrations/default/      SQL, one folder per change (up.sql / down.sql): tables, constraints, indexes, seed data
+  metadata/                YAML: which tables are exposed, relationships and PERMISSIONS
 ```
 
-Access tokens carry `https://hasura.io/jwt/claims` with `x-hasura-user-id`,
-`x-hasura-role` and `x-hasura-allowed-roles`. Access tokens expire after 15 minutes.
+`docker compose up` uses the `cli-migrations` Hasura image, which applies `migrations/` and
+`metadata/` on startup. A fresh clone therefore gets exactly this schema and API; nobody
+builds it by clicking in a console.
 
-## Event triggers
+## Running it
+
+```bash
+cp .env.example .env     # fill in the secrets, see below
+make up                  # Postgres + Hasura (+ backend + frontend)
+```
+
+Hasura is at <http://localhost:8080/v1/graphql>. Test the schema and the permissions against
+it (this is the suite that checks premium gating, forged purchases, ownership...):
+
+```bash
+docker compose up -d postgres hasura
+cd backend
+HASURA_TEST_ENDPOINT=http://localhost:8080/v1/graphql \
+HASURA_TEST_ADMIN_SECRET=<HASURA_GRAPHQL_ADMIN_SECRET> \
+HASURA_TEST_JWT_SECRET=<JWT_SECRET> \
+  go test -tags integration -count=1 ./internal/infrastructure/hasura/
+```
+
+### Environment
+
+| Variable | Meaning |
+| --- | --- |
+| `HASURA_GRAPHQL_ADMIN_SECRET` | Master key. Only the Go service uses it. |
+| `HASURA_GRAPHQL_JWT_SECRET` | `{"type":"HS256","key":"<same value as JWT_SECRET>","issuer":"hasura-auth"}`: how Hasura trusts tokens issued by the Go service. |
+| `HASURA_GRAPHQL_UNAUTHORIZED_ROLE` | `anonymous`: the role of visitors who are not signed in. |
+| `HASURA_GRAPHQL_DATABASE_URL` | Postgres connection string. |
+| `HASURA_GRAPHQL_ENABLE_CONSOLE` | Keep `false`; see "Changing the schema". |
+
+## Changing the schema
+
+Use the Hasura **CLI console**, not the one served at `:8080`. The CLI console writes every
+change you make into `hasura/migrations` and `hasura/metadata` for you; the `:8080` console
+changes the running database only, and nothing is saved to git.
+
+```bash
+npm i -g hasura-cli                     # once
+cd hasura
+export HASURA_GRAPHQL_ADMIN_SECRET=...
+hasura console                          # http://localhost:9695, writes files as you work
+hasura migrate create "add_xyz" --database-name default   # or write SQL by hand
+hasura migrate apply --database-name default              # run pending migrations
+hasura metadata apply                   # push YAML to the running server
+hasura metadata export                  # pull what the server has into YAML
+```
+
+After any change, run `docker compose up -d --force-recreate hasura`, the backend
+integration tests above, and `cd frontend && npm run schema:pull && npm run codegen` so the
+frontend's types follow (a query that no longer matches fails at codegen, not in production).
+
+## The schema
+
+| Table | Purpose |
+| --- | --- |
+| `users`, `refresh_tokens`, `reset_requests` | Accounts and sign-in. Passwords and tokens are stored hashed. Tracked in Hasura **only** so the Go service can use them; no role can read them. |
+| `categories` | Seeded reference data listed on the home page. |
+| `recipes` | Title, description, `prep_minutes`, `cook_minutes`, **generated** `total_minutes`, servings, calories, difficulty, `price` (ETB; NULL or 0 = free), `rating_average` / `rating_count` (maintained from ratings), author, category. |
+| `recipe_images` | Photo URLs (Cloudinary), one featured per recipe. |
+| `recipe_steps`, `recipe_ingredients` | The method and ingredients, each its own table, ordered by `position`. |
+| `recipe_tags` | Dietary/style tags (`vegan`, `spicy`, ...) used by the filter pills. |
+| `likes`, `bookmarks`, `comments`, `ratings` | What signed-in users do with recipes. |
+| `purchases` | Recipe purchases (`pending` -> `success` / `failed`), written only by the Go service. |
+
+The database enforces what the application also checks: unique lowercase emails, known roles
+and statuses, price/time ranges, 1-5 star ratings, one rating and one like per user and
+recipe, unique `tx_ref`, ordered unique step/ingredient positions.
+
+## Who can do what
+
+Two roles are defined: `anonymous` (not signed in) and `user` (signed in; every token the Go
+service issues carries `x-hasura-default-role: user`). The admin secret bypasses all of this
+and belongs to the Go service alone.
+
+| Data | anonymous | user |
+| --- | --- | --- |
+| Recipes, photos, tags, categories, public profiles (`id`, `name`), likes, comments, ratings | read | read |
+| **Steps and ingredients** | free recipes only | free recipes, **own** recipes, and recipes they have **bought** (`purchases.status = 'success'`) |
+| Create / edit / delete a recipe | - | own only (the author is set from the token and cannot be chosen) |
+| Steps, ingredients, tags | - | add / edit / delete on own recipes only |
+| Photos | - | read only (the Go service creates and deletes them together with the Cloudinary file) |
+| Likes, comments | - | add; delete / edit **own** only |
+| Ratings | - | rate other people's recipes (not their own), once each; change or remove their own |
+| Bookmarks | - | own only (private) |
+| Purchases | - | read **own**; **no** writes (a client that could write `status = 'success'` would bypass payment) |
+| `users.email`, `users.password`, `users.role`, `refresh_tokens`, `reset_requests` | never | never |
+
+This is checked by `integration_test.go`, which signs in as different people (real JWTs from
+the Go token manager) and tries to break each rule.
+
+## Coming next
+
+Not built yet, in order: Postgres functions and triggers (a trigger to keep a recipe's rating
+average and count in step with `ratings`, one-featured-image-per-recipe, `updated_at`;
+ingredient search), computed fields (like count, "liked by me"), Hasura **actions** (login,
+register, image upload calling the Go service) and **event triggers** (the welcome and
+purchase emails; the Go handlers exist, see below). Until then `rating_average` stays empty
+and `updated_at` is only set on creation.
+
+### Event triggers (the Go handlers already exist)
 
 Configure both to `POST` to the API with the header `X-Webhook-Secret: <WEBHOOK_SECRET>`.
 
 | Trigger | Table / event | URL | Payload the handler reads |
 | --- | --- | --- | --- |
 | user registered | `users` insert | `/api/v1/webhooks/hasura/user-registered` | `event.data.new.{email,name}` |
-| purchase confirmed | `purchases` **update of `status`** | `/api/v1/webhooks/hasura/purchase-confirmed` | `event.data.new.{email,status,recipe_name,purchase_date}` |
+| purchase confirmed | `purchases` update of `status` | `/api/v1/webhooks/hasura/purchase-confirmed` | `event.data.new.{email,status,recipe_name,purchase_date}` |
 
-Notes for the purchase trigger:
+A raw `purchases` row has no `email` or `recipe_name`, so the purchase trigger needs a
+payload transform (or the handler must look them up) before it is turned on.
 
-* Fire it on *update* of `status`, not on insert — purchases are inserted as `pending`.
-  The handler also ignores any row whose `status` is not `success`.
-* A raw `purchases` row has no `email` or `recipe_name`. Add a Hasura payload transform or
-  change the handler to look them up before relying on this trigger.
-
-## Permissions you must configure (the API does not enforce these)
-
-* **Premium content:** the `user` role must only see a premium recipe's body (steps,
-  ingredients, …) if a `purchases` row with `status = 'success'` exists for them, or they
-  own the recipe. The API records purchases; it never gates reads.
-* `users.password`, `refresh_tokens`, `reset_requests` must not be selectable by any
-  non-admin role. Only the API (admin secret) touches them.
-* `purchases` must not be insertable or updatable by clients — a client able to write
-  `status = 'success'` bypasses payment entirely.
-* Recipes / images: owner-only update and delete for the `user` role if clients can
-  mutate them directly.
-* Disable the Hasura console and introspection outside development.
-
-## Other places that must use the v1 URLs
-
-* **Chapa dashboard:** webhook URL `https://<host>/api/v1/webhooks/chapa` (and, if used,
-  `CHAPA_CALLBACK_URL` in `.env`).
-* **Clients:** every route is under `/api/v1` (see the README table); the old unversioned
-  paths no longer exist.
-
-## What the frontend reads from Hasura
-
-The Vue app (`frontend/`) reads recipes straight from Hasura with the signed-in user's JWT
-(or the unauthorized role when signed out). Its contract is
-[`frontend/schema/schema.graphql`](../frontend/schema/schema.graphql); regenerate its types
-from the real schema with `npm run codegen:remote` once these exist.
-
-| Needed | Why |
-| --- | --- |
-| `recipes.user_id`, `total_minutes`, `prep_minutes`, `cook_minutes`, `servings`, `calories`, `difficulty`, `rating_average`, `rating_count`, `created_at` | Cards, detail page, sorting and filters. |
-| Tables `recipe_ingredients` (`position`, `name`, `quantity`, `unit`, `note`), `recipe_steps` (`position`, `instruction`, `duration_minutes`), `recipe_tags` (`tag`) | Detail page, cook mode, filter pills. |
-| Relationship `purchases.recipe` → `recipes` | "Purchased" tab in the library. |
-| `user` role may `select` **only its own** `purchases` rows (`user_id = X-Hasura-User-Id`) | The paywall check and the library. Never `insert`/`update` (see above). |
-| `user` and anonymous roles may `select` recipe summary columns; ingredients and steps of **premium** recipes only for the owner or a buyer | The UI shows a paywall when a premium recipe has no content for the reader, but only Hasura permissions actually withhold it. |
-
-Until the tables exist, run the frontend with `VITE_USE_MOCKS=true` (the default): it serves
-sample recipes. Sign-in, publishing and payments always talk to the real Go API.
+Also remember: the Chapa dashboard's webhook URL is `https://<host>/api/v1/webhooks/chapa`.

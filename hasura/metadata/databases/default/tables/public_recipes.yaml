@@ -1,0 +1,160 @@
+table:
+  name: recipes
+  schema: public
+object_relationships:
+  - name: author
+    using:
+      foreign_key_constraint_on: user_id
+  - name: category
+    using:
+      foreign_key_constraint_on: category_id
+array_relationships:
+  - name: recipe_images
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: recipe_images
+          schema: public
+  - name: recipe_steps
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: recipe_steps
+          schema: public
+  - name: recipe_ingredients
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: recipe_ingredients
+          schema: public
+  - name: recipe_tags
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: recipe_tags
+          schema: public
+  - name: likes
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: likes
+          schema: public
+  - name: bookmarks
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: bookmarks
+          schema: public
+  - name: comments
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: comments
+          schema: public
+  - name: ratings
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: ratings
+          schema: public
+  - name: purchases
+    using:
+      foreign_key_constraint_on:
+        column: recipe_id
+        table:
+          name: purchases
+          schema: public
+select_permissions:
+  - role: anonymous
+    permission:
+      columns:
+        - id
+        - user_id
+        - category_id
+        - title
+        - description
+        - prep_minutes
+        - cook_minutes
+        - total_minutes
+        - servings
+        - calories
+        - difficulty
+        - price
+        - rating_average
+        - rating_count
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: true
+  - role: user
+    permission:
+      columns:
+        - id
+        - user_id
+        - category_id
+        - title
+        - description
+        - prep_minutes
+        - cook_minutes
+        - total_minutes
+        - servings
+        - calories
+        - difficulty
+        - price
+        - rating_average
+        - rating_count
+        - created_at
+        - updated_at
+      filter: {}
+      allow_aggregations: true
+insert_permissions:
+  - role: user
+    permission:
+      check:
+        user_id:
+          _eq: X-Hasura-User-Id
+      set:
+        user_id: x-hasura-User-Id
+      columns:
+        - category_id
+        - title
+        - description
+        - prep_minutes
+        - cook_minutes
+        - servings
+        - calories
+        - difficulty
+        - price
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - category_id
+        - title
+        - description
+        - prep_minutes
+        - cook_minutes
+        - servings
+        - calories
+        - difficulty
+        - price
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      check:
+        user_id:
+          _eq: X-Hasura-User-Id
+delete_permissions:
+  - role: user
+    permission:
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
