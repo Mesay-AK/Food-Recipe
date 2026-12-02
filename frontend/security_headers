@@ -1,7 +1,7 @@
-# Images may come from Firebase Storage (public bucket URLs) and, for the built-in sample
+# Images come from Cloudinary (res.cloudinary.com URLs) and, for the built-in sample
 # data, from inline data: URIs. style 'unsafe-inline' is for component libraries that set
 # style attributes; scripts stay strictly 'self'.
-add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https://storage.googleapis.com; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https://res.cloudinary.com; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header X-Frame-Options "DENY" always;

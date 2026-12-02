@@ -43,8 +43,10 @@ type Config struct {
 
 	FrontendURL string // base URL used in emailed links
 
-	FirebaseCredentialsFile string // optional: falls back to application default credentials
-	FirebaseBucket          string
+	// Cloudinary stores recipe images (https://cloudinary.com/console shows all three).
+	CloudinaryCloudName string
+	CloudinaryAPIKey    string
+	CloudinaryAPISecret string
 }
 
 // Load reads configuration from the environment (loading a .env file first if one
@@ -56,25 +58,26 @@ func Load() (*Config, error) {
 
 func loadFrom(get func(string) string) (*Config, error) {
 	c := &Config{
-		Port:                    orDefault(get("BACKEND_PORT"), "8081"),
-		TrustedProxies:          splitList(get("TRUSTED_PROXIES")),
-		CORSAllowedOrigins:      splitList(get("CORS_ALLOWED_ORIGINS")),
-		JWTSecret:               get("JWT_SECRET"),
-		JWTRefreshSecret:        get("JWT_REFRESH_SECRET"),
-		HasuraEndpoint:          get("HASURA_GRAPHQL_ENDPOINT"),
-		HasuraAdminSecret:       get("HASURA_GRAPHQL_ADMIN_SECRET"),
-		HasuraWebhookSecret:     get("WEBHOOK_SECRET"),
-		SMTPHost:                orDefault(get("SMTP_HOST"), "smtp.gmail.com"),
-		SMTPPort:                orDefault(get("SMTP_PORT"), "587"),
-		EmailAddress:            get("EMAIL_ADDRESS"),
-		EmailPassword:           get("EMAIL_SENDER_PASSWORD"),
-		ChapaSecretKey:          get("CHAPA_SECRET_KEY"),
-		ChapaWebhookSecret:      get("CHAPA_WEBHOOK_SECRET"),
-		ChapaCallbackURL:        get("CHAPA_CALLBACK_URL"),
-		ChapaReturnURL:          get("CHAPA_RETURN_URL"),
-		FrontendURL:             strings.TrimRight(get("FRONTEND_URL"), "/"),
-		FirebaseCredentialsFile: get("FIREBASE_CREDENTIALS_FILE"),
-		FirebaseBucket:          get("FIREBASE_STORAGE_BUCKET"),
+		Port:                orDefault(get("BACKEND_PORT"), "8081"),
+		TrustedProxies:      splitList(get("TRUSTED_PROXIES")),
+		CORSAllowedOrigins:  splitList(get("CORS_ALLOWED_ORIGINS")),
+		JWTSecret:           get("JWT_SECRET"),
+		JWTRefreshSecret:    get("JWT_REFRESH_SECRET"),
+		HasuraEndpoint:      get("HASURA_GRAPHQL_ENDPOINT"),
+		HasuraAdminSecret:   get("HASURA_GRAPHQL_ADMIN_SECRET"),
+		HasuraWebhookSecret: get("WEBHOOK_SECRET"),
+		SMTPHost:            orDefault(get("SMTP_HOST"), "smtp.gmail.com"),
+		SMTPPort:            orDefault(get("SMTP_PORT"), "587"),
+		EmailAddress:        get("EMAIL_ADDRESS"),
+		EmailPassword:       get("EMAIL_SENDER_PASSWORD"),
+		ChapaSecretKey:      get("CHAPA_SECRET_KEY"),
+		ChapaWebhookSecret:  get("CHAPA_WEBHOOK_SECRET"),
+		ChapaCallbackURL:    get("CHAPA_CALLBACK_URL"),
+		ChapaReturnURL:      get("CHAPA_RETURN_URL"),
+		FrontendURL:         strings.TrimRight(get("FRONTEND_URL"), "/"),
+		CloudinaryCloudName: get("CLOUDINARY_CLOUD_NAME"),
+		CloudinaryAPIKey:    get("CLOUDINARY_API_KEY"),
+		CloudinaryAPISecret: get("CLOUDINARY_API_SECRET"),
 	}
 
 	var problems []string
@@ -87,7 +90,9 @@ func loadFrom(get func(string) string) (*Config, error) {
 		"CHAPA_WEBHOOK_SECRET":        c.ChapaWebhookSecret,
 		"CHAPA_RETURN_URL":            c.ChapaReturnURL,
 		"FRONTEND_URL":                c.FrontendURL,
-		"FIREBASE_STORAGE_BUCKET":     c.FirebaseBucket,
+		"CLOUDINARY_CLOUD_NAME":       c.CloudinaryCloudName,
+		"CLOUDINARY_API_KEY":          c.CloudinaryAPIKey,
+		"CLOUDINARY_API_SECRET":       c.CloudinaryAPISecret,
 	}
 	for name, v := range required {
 		if v == "" {

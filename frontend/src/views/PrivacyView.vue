@@ -35,7 +35,7 @@ import { LEGAL_UPDATED, SITE_NAME } from '@/content/site'
     <h2>Who else handles your data</h2>
     <ul>
       <li><strong>Chapa</strong> processes payments and receives your email, name and the amount.</li>
-      <li><strong>Google Firebase Storage</strong> stores recipe photos.</li>
+      <li><strong>Cloudinary</strong> stores and delivers recipe photos.</li>
       <li>An <strong>email provider</strong> delivers our emails to you.</li>
     </ul>
     <p>We do not sell your personal data.</p>

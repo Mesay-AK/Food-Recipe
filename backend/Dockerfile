@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server 
 
 FROM alpine:3.21
 
-# ca-certificates: outbound HTTPS to Chapa/Firebase. tzdata: correct time zones.
+# ca-certificates: outbound HTTPS to Chapa/Cloudinary. tzdata: correct time zones.
 RUN apk add --no-cache ca-certificates tzdata \
  && addgroup -S app && adduser -S -G app -H -s /sbin/nologin app
 

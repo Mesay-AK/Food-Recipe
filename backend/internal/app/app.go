@@ -13,7 +13,7 @@ import (
 
 	"food-recipe/internal/config"
 	"food-recipe/internal/infrastructure/chapa"
-	"food-recipe/internal/infrastructure/firebase"
+	"food-recipe/internal/infrastructure/cloudinary"
 	"food-recipe/internal/infrastructure/hasura"
 	"food-recipe/internal/infrastructure/jwt"
 	"food-recipe/internal/infrastructure/mailer"
@@ -29,7 +29,9 @@ const shutdownTimeout = 20 * time.Second
 // Build wires the application and returns its HTTP handler.
 func Build(ctx context.Context, cfg *config.Config) (http.Handler, error) {
 	// Infrastructure adapters.
-	objects, err := firebase.New(ctx, firebase.Config{Bucket: cfg.FirebaseBucket, CredentialsFile: cfg.FirebaseCredentialsFile})
+	objects, err := cloudinary.New(cloudinary.Config{
+		CloudName: cfg.CloudinaryCloudName, APIKey: cfg.CloudinaryAPIKey, APISecret: cfg.CloudinaryAPISecret,
+	})
 	if err != nil {
 		return nil, err
 	}

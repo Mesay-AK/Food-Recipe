@@ -1,3 +1,2 @@
 .env
 *.json.key
-firebase-service-account*.json

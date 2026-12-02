@@ -18,7 +18,9 @@ func validEnv() map[string]string {
 		"CHAPA_WEBHOOK_SECRET":        "s",
 		"CHAPA_RETURN_URL":            "https://x.test/done",
 		"FRONTEND_URL":                "https://x.test/",
-		"FIREBASE_STORAGE_BUCKET":     "bucket",
+		"CLOUDINARY_CLOUD_NAME":       "demo",
+		"CLOUDINARY_API_KEY":          "key",
+		"CLOUDINARY_API_SECRET":       "secret",
 	}
 }
 
