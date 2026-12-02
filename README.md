@@ -114,6 +114,41 @@ Sessions: access tokens last 15 minutes. The refresh token (7 days) lives only i
 `HttpOnly; Secure; SameSite=Lax` cookie, is stored hashed, and is single-use: presenting
 an already-used token is treated as theft and revokes all of that user's sessions.
 
+## Frontend
+
+`frontend/` is a Vue 3 + TypeScript app (Vite, Tailwind, shadcn-vue style components).
+It follows the same layering as the backend: `domain` (pure rules) <- `application` (use
+cases and the interfaces they need) <- `infrastructure` (Hasura GraphQL, Go REST API,
+storage) <- `components`/`views`/`composables` (UI). Only `src/app/container.ts` knows the
+concrete adapters.
+
+| Page | Route | Talks to |
+| --- | --- | --- |
+| Landing page | `/` | Hasura (featured recipes) |
+| Browse (bento, filters, search) | `/recipes` | Hasura |
+| How it works, About, FAQ, Terms, Privacy | `/how-it-works`, `/about`, `/faq`, `/terms`, `/privacy` | – (static) |
+| Recipe, serving scaler, cook mode, paywall | `/recipes/:id` | Hasura, `POST /payments` |
+| Sign in / create account | `/login`, `/register` | `/auth/login`, `/auth/register` |
+| Forgot / reset password (the emailed link opens `/reset-password?token=`) | `/forgot-password`, `/reset-password` | `/auth/forgot-password`, `/auth/reset-password` |
+| Share a recipe | `/submit` | `POST /recipes` |
+| Library: saved, my recipes, purchased | `/library` | Hasura, local bookmarks |
+| Manage photos (cover, delete) | `/recipes/:id/manage` | `PUT/DELETE /recipes/:id/images/...` |
+| Payment return (Chapa redirects here) | `/payment/return` | `POST /payments/:tx_ref/verify` |
+
+```bash
+make fe-install && make fe-dev   # http://localhost:5173, proxies to Hasura :8080 and the API :8081
+make fe-test fe-check            # unit tests; codegen is current, typecheck, lint
+make up                          # whole stack incl. the web app on http://localhost:3000
+```
+
+Production serves the built app from nginx, which also reverse-proxies `/v1/graphql` and
+`/api/`, so the browser only ever talks to one origin: no CORS, and the refresh-token
+cookie is first-party. Set `CHAPA_RETURN_URL` to `<web origin>/payment/return`.
+Notes: the access token lives in memory only (never `localStorage`); the refresh cookie is
+`Secure`, which browsers accept on `http://localhost` (Safari does not; use HTTPS there).
+Not built because the backend has nothing for them yet: comments, ratings you can submit,
+likes, categories, following creators, and entering ingredients/steps when publishing.
+
 ## Architecture of the code
 
 Layered ("clean" / hexagonal) layout. Dependencies point inwards; `domain` imports

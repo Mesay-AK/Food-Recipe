@@ -65,5 +65,25 @@ services:
     #   - ./secrets/firebase.json:/run/secrets/firebase.json:ro
     # and set FIREBASE_CREDENTIALS_FILE=/run/secrets/firebase.json
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # "true" serves the built-in sample recipes; set "false" once Hasura has the
+        # recipe tables (docs/hasura.md). It is baked in at build time.
+        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-true}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:8080"
+    # nginx proxies /v1/graphql to hasura:8080 and /api/ to backend:8081, resolving the
+    # names lazily, so the UI also starts without them (mock mode).
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
 volumes:
   postgres_data:

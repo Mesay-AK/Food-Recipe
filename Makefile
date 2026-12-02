@@ -1,4 +1,4 @@
-.PHONY: help fmt fmt-check vet test cover build run docker-build up down
+.PHONY: help fmt fmt-check vet test cover build run docker-build up down fe-install fe-dev fe-check fe-test fe-build fe-docker
 
 BACKEND := backend
 
@@ -34,3 +34,24 @@ up: ## Start Postgres, Hasura and the backend (needs .env)
 
 down: ## Stop the stack
 	docker compose down
+
+# ---- frontend (Vue) ----
+FRONTEND := frontend
+
+fe-install: ## Install frontend dependencies
+	cd $(FRONTEND) && npm ci
+
+fe-dev: ## Frontend dev server on :5173 (proxies to Hasura :8080 and the API :8081)
+	cd $(FRONTEND) && npm run dev
+
+fe-check: ## Frontend codegen is current, typecheck and lint
+	cd $(FRONTEND) && npm run codegen && git diff --exit-code -- src/gql && npm run typecheck && npm run lint
+
+fe-test: ## Frontend unit tests
+	cd $(FRONTEND) && npm test
+
+fe-build: ## Production build of the frontend
+	cd $(FRONTEND) && npm run build
+
+fe-docker: ## Build the frontend image
+	docker build -t food-recipe-frontend $(FRONTEND)

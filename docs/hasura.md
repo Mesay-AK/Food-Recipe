@@ -80,3 +80,21 @@ Notes for the purchase trigger:
   `CHAPA_CALLBACK_URL` in `.env`).
 * **Clients:** every route is under `/api/v1` (see the README table); the old unversioned
   paths no longer exist.
+
+## What the frontend reads from Hasura
+
+The Vue app (`frontend/`) reads recipes straight from Hasura with the signed-in user's JWT
+(or the unauthorized role when signed out). Its contract is
+[`frontend/schema/schema.graphql`](../frontend/schema/schema.graphql); regenerate its types
+from the real schema with `npm run codegen:remote` once these exist.
+
+| Needed | Why |
+| --- | --- |
+| `recipes.user_id`, `total_minutes`, `prep_minutes`, `cook_minutes`, `servings`, `calories`, `difficulty`, `rating_average`, `rating_count`, `created_at` | Cards, detail page, sorting and filters. |
+| Tables `recipe_ingredients` (`position`, `name`, `quantity`, `unit`, `note`), `recipe_steps` (`position`, `instruction`, `duration_minutes`), `recipe_tags` (`tag`) | Detail page, cook mode, filter pills. |
+| Relationship `purchases.recipe` → `recipes` | "Purchased" tab in the library. |
+| `user` role may `select` **only its own** `purchases` rows (`user_id = X-Hasura-User-Id`) | The paywall check and the library. Never `insert`/`update` (see above). |
+| `user` and anonymous roles may `select` recipe summary columns; ingredients and steps of **premium** recipes only for the owner or a buyer | The UI shows a paywall when a premium recipe has no content for the reader, but only Hasura permissions actually withhold it. |
+
+Until the tables exist, run the frontend with `VITE_USE_MOCKS=true` (the default): it serves
+sample recipes. Sign-in, publishing and payments always talk to the real Go API.
