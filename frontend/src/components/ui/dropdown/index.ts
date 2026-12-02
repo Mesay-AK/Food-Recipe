@@ -1,0 +1,4 @@
+export { DropdownMenuRoot as DropdownMenu, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuSeparator } from 'reka-ui'
+export { default as DropdownMenuContent } from './DropdownMenuContent.vue'
+export { default as DropdownMenuItem } from './DropdownMenuItem.vue'
+export { default as DropdownMenuLabel } from './DropdownMenuLabel.vue'
