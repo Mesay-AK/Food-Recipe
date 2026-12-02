@@ -38,7 +38,7 @@ flowchart LR
 | Register, login, refresh (rotating), logout, password reset | Implemented, tested |
 | Rate limiting, CORS, request IDs, structured logs, health probes | Implemented, tested |
 | Recipe creation with images; delete image; choose featured image | Implemented, tested |
-| Premium recipe purchase via Chapa (initiate, webhook, verify) | Implemented, tested against a fake Chapa |
+| Premium recipe purchase via Chapa (initiate, webhook, verify) | Implemented, tested against a fake Chapa HTTP server |
 | Welcome / purchase emails via Hasura event triggers | Implemented, tested |
 | Browse, search, filter by category / time / ingredients, creators | Planned (Hasura) |
 | Recipe steps, ingredients, categories, likes, bookmarks, comments, ratings | Planned (Hasura) |
@@ -70,52 +70,75 @@ because image URLs are plain `storage.googleapis.com` links.
 
 ## API
 
-Base URL `http://localhost:8081`. Authenticated routes need
-`Authorization: Bearer <access token>`.
+Base URL `http://localhost:8081`. All routes are versioned under `/api/v1`; the machine
+readable contract is [backend/api/openapi.yaml](backend/api/openapi.yaml). Authenticated
+routes need `Authorization: Bearer <access token>`.
 
 | Method & path | Auth | Purpose |
 | --- | --- | --- |
-| `POST /register` | – | `{name, email, password}` → 201 / 400 / 409 |
-| `POST /login` | – | `{email, password}` → `{access_token}` + `refresh_token` cookie |
-| `POST /refresh-token` | cookie | New access token; **rotates** the refresh cookie |
-| `POST /auth/logout` | cookie | Ends the session |
-| `POST /auth/forgot-password` | – | `{email}` → always 200 (no account enumeration) |
-| `POST /auth/reset-password` | – | `{token, password}`; single use, revokes all sessions |
-| `POST /recipes` | user | Multipart: `title`, `description`, `images` (1–10 JPEG/PNG/WebP, ≤ 5 MB each) |
-| `DELETE /recipe-images/:image_id` | owner | Deletes the image and its stored file |
-| `PUT /recipe-images/:recipe_id/featured/:new_featured_id` | owner | Sets the featured image |
-| `POST /payments/initiate` | user | `{recipe_id}` → `{checkout_url}`; price is looked up server-side |
-| `POST /payments/verify/:tx_ref` | buyer | Confirms the buyer's own purchase with Chapa |
-| `POST /webhooks` | Chapa signature | Chapa notifications (outcome always re-verified with Chapa) |
-| `POST /webhook/user-registered`, `/webhook/purchase-confirmed` | `X-Webhook-Secret` | Hasura event triggers → emails |
-| `GET /healthz`, `GET /readyz` | – | Liveness / readiness (Hasura reachable) |
+| `POST /api/v1/auth/register` | – | `{name, email, password}` → 201 / 400 / 409 |
+| `POST /api/v1/auth/login` | – | `{email, password}` → `{access_token}` + `refresh_token` cookie |
+| `POST /api/v1/auth/refresh` | cookie | New access token; **rotates** the refresh cookie |
+| `POST /api/v1/auth/logout` | cookie | Ends the session |
+| `POST /api/v1/auth/forgot-password` | – | `{email}` → always 200 (no account enumeration) |
+| `POST /api/v1/auth/reset-password` | – | `{token, password}`; single use, revokes all sessions |
+| `POST /api/v1/recipes` | user | Multipart: `title`, `description`, `images` (1–10 JPEG/PNG/WebP, ≤ 5 MB each) → 201 `{recipe}` |
+| `DELETE /api/v1/recipes/:recipe_id/images/:image_id` | owner | Deletes the image and its stored file |
+| `PUT /api/v1/recipes/:recipe_id/images/:image_id/featured` | owner | Sets the featured image |
+| `POST /api/v1/payments` | user | `{recipe_id}` → `{checkout_url}`; price is looked up server-side |
+| `POST /api/v1/payments/:tx_ref/verify` | buyer | Confirms the buyer's own purchase with Chapa |
+| `POST /api/v1/webhooks/chapa` | Chapa signature | Chapa notifications (outcome always re-verified with Chapa) |
+| `POST /api/v1/webhooks/hasura/user-registered`, `…/purchase-confirmed` | `X-Webhook-Secret` | Hasura event triggers → emails |
+| `GET /healthz`, `GET /readyz` | – | Liveness / readiness (unversioned; Hasura reachable) |
+
+Request bodies other than uploads are limited to 1 MiB.
 
 Sessions: access tokens last 15 minutes. The refresh token (7 days) lives only in an
 `HttpOnly; Secure; SameSite=Lax` cookie, is stored hashed, and is single-use: presenting
 an already-used token is treated as theft and revokes all of that user's sessions.
 
-## Development
+## Architecture of the code
+
+Layered ("clean" / hexagonal) layout. Dependencies point inwards; `domain` imports
+nothing, services import only `domain`, and **only `internal/app` knows the concrete
+adapters**.
 
 ```
 backend/
-  cmd/server/          main.go — wiring only
+  cmd/server/              main: config, logging, signals -> app.Run
+  api/openapi.yaml         API contract
   internal/
-    config/            environment loading + validation (fail fast)
-    models/            request/response and shared types
-    database/          Hasura GraphQL client (one method per operation)
-    token/             JWT issuing/validation, token hashing
-    auth/              register, login, refresh, password reset
-    payments/          Chapa integration, purchase state machine
-    recipes/           recipe + image rules (ownership, validation, cleanup)
-    storage/           Firebase Storage
-    mailer/            SMTP (STARTTLS, context-aware)
-    middleware/        auth, rate limit, request ID/logging, webhook secret
-    api/               HTTP handlers and routes; end-to-end tests live here
-    testutil/          in-memory database used by the end-to-end tests
+    app/                   composition root: builds adapters + services, runs the server
+    config/                environment loading + validation (fail fast)
+    domain/                entities and sentinel errors shared by all layers (stdlib only)
+    service/               use cases; each declares the small interfaces it needs
+      auth/                register, login, refresh (rotating), password reset
+      payment/             purchase state machine; talks to a Gateway interface
+      recipe/              recipe + image rules: validation, ownership, cleanup
+      notification/        wording and rules of the transactional emails
+    infrastructure/        adapters implementing those interfaces
+      hasura/              GraphQL persistence (rows <-> domain types and errors)
+      chapa/               payment gateway: wire format, webhook signature
+      firebase/            object storage (plain Put/Delete)
+      jwt/                 token issuing/validation (Hasura claims live here only)
+      mailer/              SMTP (STARTTLS, context-aware)
+    transport/rest/        HTTP: routes, request/response DTOs, error mapping
+      middleware/          auth, rate limit, request ID/logging, webhook secret
+    pkg/secret/            random ids and token hashing
+    testutil/              in-memory database and fakes shared by tests
+    architecture/          test that enforces the dependency rules above
 ```
 
-Services depend on small interfaces (`Store`, `Objects`, `Mailer`) rather than on
-concrete clients or globals, so every flow can be tested without network access.
+Why it is shaped this way:
+
+* Swapping a technology touches one package. For instance, moving persistence from
+  Hasura's GraphQL to direct Postgres (`pgx`/`sqlc`) means writing a new package that
+  satisfies the services' `Store` interfaces; no service or handler changes.
+* `internal/architecture` fails the build if a service imports an adapter, an adapter
+  imports a service, the transport reaches into infrastructure, and so on.
+* Errors are domain sentinels (`domain.ErrNotFound`, ...). Adapters translate their own
+  failures into them; handlers map them to HTTP statuses. No layer inspects another
+  layer's error types.
 
 ```bash
 make help        # all targets
@@ -124,10 +147,12 @@ make cover       # coverage summary
 make fmt-check vet
 ```
 
-`internal/api/e2e_test.go` drives the real router and services (real JWTs, bcrypt, HMAC)
-through full user journeys with only the database, Chapa, mail and object store faked.
-CI (`.github/workflows/ci.yml`) runs gofmt, `go mod tidy`, vet, race tests, a Docker
-build, golangci-lint and govulncheck.
+Tests: each service is tested against `testutil.MemDB` and fakes (no network, no
+mocks of its own). `internal/transport/rest/e2e_test.go` drives the real router, services,
+Chapa adapter (against a fake Chapa HTTP server), JWTs, bcrypt and HMAC through full user
+journeys, with only the database, mail and object store faked. CI
+(`.github/workflows/ci.yml`) runs gofmt, `go mod tidy`, vet, race tests, a Docker build,
+golangci-lint and govulncheck.
 
 ## Security notes
 
@@ -145,4 +170,5 @@ build, golangci-lint and govulncheck.
 
 ## License
 
-MIT — see the repository's license declaration.
+No license file has been added yet. Add a `LICENSE` before publishing or accepting
+contributions.

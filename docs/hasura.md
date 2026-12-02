@@ -16,7 +16,7 @@ Table and column *names* do.
 | `users` | `id`, `name`, `email`, `password` (bcrypt hash), `role` |
 | `refresh_tokens` | `user_id`, `token` (SHA-256 hex), `expires_at`; object relationship `user` is **not** required |
 | `reset_requests` | `user_id`, `token` (SHA-256 hex), `expiration_time` |
-| `recipes` | `id`, `user_id` (owner), `title`, `description`, `price` (numeric, nullable; null/0 = free) |
+| `recipes` | `id`, `user_id` (owner), `title`, `description` (read by `GetRecipe`), `price` (numeric, nullable; null/0 = free) |
 | `recipe_images` | `id`, `recipe_id`, `image_url`, `is_featured`; object relationship **`recipe`** → `recipes` |
 | `purchases` | `id`, `user_id`, `recipe_id`, `amount`, `status` (`pending` \| `success` \| `failed`), `tx_ref`, `created_at` |
 
@@ -51,8 +51,8 @@ Configure both to `POST` to the API with the header `X-Webhook-Secret: <WEBHOOK_
 
 | Trigger | Table / event | URL | Payload the handler reads |
 | --- | --- | --- | --- |
-| user registered | `users` insert | `/webhook/user-registered` | `event.data.new.{email,name}` |
-| purchase confirmed | `purchases` **update of `status`** | `/webhook/purchase-confirmed` | `event.data.new.{email,status,recipe_name,purchase_date}` |
+| user registered | `users` insert | `/api/v1/webhooks/hasura/user-registered` | `event.data.new.{email,name}` |
+| purchase confirmed | `purchases` **update of `status`** | `/api/v1/webhooks/hasura/purchase-confirmed` | `event.data.new.{email,status,recipe_name,purchase_date}` |
 
 Notes for the purchase trigger:
 
@@ -73,3 +73,10 @@ Notes for the purchase trigger:
 * Recipes / images: owner-only update and delete for the `user` role if clients can
   mutate them directly.
 * Disable the Hasura console and introspection outside development.
+
+## Other places that must use the v1 URLs
+
+* **Chapa dashboard:** webhook URL `https://<host>/api/v1/webhooks/chapa` (and, if used,
+  `CHAPA_CALLBACK_URL` in `.env`).
+* **Clients:** every route is under `/api/v1` (see the README table); the old unversioned
+  paths no longer exist.
