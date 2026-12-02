@@ -28,7 +28,7 @@ export function messageFor(error: unknown): string {
  * that prevents double submits.
  */
 export function useForm<K extends string>(fields: readonly K[]) {
-  const errors = reactive(Object.fromEntries(fields.map((f) => [f, ''])) as Record<K, string>)
+  const errors = reactive(Object.fromEntries(fields.map((f) => [f, ''])) as Record<K, string>) as Record<K, string>
   const formError = ref('')
   const submitting = ref(false)
 

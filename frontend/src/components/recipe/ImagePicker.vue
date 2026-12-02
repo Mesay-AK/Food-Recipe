@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, toRaw, watch } from 'vue'
 import { ImagePlus, Star, X } from 'lucide-vue-next'
 import Button from '@/components/ui/button/Button.vue'
 import { IMAGE_TYPES, MAX_IMAGES } from '@/domain/rules'
@@ -10,14 +10,21 @@ defineProps<{ invalid?: boolean; describedBy?: string; inputId?: string }>()
 const input = ref<HTMLInputElement | null>(null)
 const dragging = ref(false)
 
+// Vue wraps objects stored in refs in reactive proxies, but the browser rejects a proxied
+// File (URL.createObjectURL, FormData). So compare and use the raw File everywhere.
+const same = (a: File, b: File) => toRaw(a) === toRaw(b)
+
 // Object URLs for the thumbnails; revoked as files go away so they do not leak.
 const previews = ref<Array<{ file: File; url: string }>>([])
 watch(
   files,
   (next) => {
-    const keep = new Map(previews.value.map((p) => [p.file, p]))
-    previews.value.forEach((p) => !next.includes(p.file) && URL.revokeObjectURL(p.url))
-    previews.value = next.map((file) => keep.get(file) ?? { file, url: URL.createObjectURL(file) })
+    const keep = new Map(previews.value.map((p) => [toRaw(p.file), p]))
+    previews.value.forEach((p) => !next.some((f) => same(f, p.file)) && URL.revokeObjectURL(p.url))
+    previews.value = next.map((file) => {
+      const raw = toRaw(file)
+      return keep.get(raw) ?? { file: raw, url: URL.createObjectURL(raw) }
+    })
   },
   { immediate: true },
 )
@@ -28,11 +35,11 @@ const full = computed(() => files.value.length >= MAX_IMAGES)
 function add(list: FileList | File[] | null) {
   if (!list) return
   // Keep going past the limit so the parent can report "at most 10" instead of silently dropping.
-  files.value = [...files.value, ...Array.from(list)]
+  files.value = [...files.value.map(toRaw), ...Array.from(list)]
   if (input.value) input.value.value = ''
 }
-const remove = (file: File) => (files.value = files.value.filter((f) => f !== file))
-const makeCover = (file: File) => (files.value = [file, ...files.value.filter((f) => f !== file)])
+const remove = (file: File) => (files.value = files.value.filter((f) => !same(f, file)).map(toRaw))
+const makeCover = (file: File) => (files.value = [toRaw(file), ...files.value.filter((f) => !same(f, file)).map(toRaw)])
 </script>
 
 <template>

@@ -28,14 +28,14 @@ export const containerKey: InjectionKey<Container> = Symbol('container')
 
 export function buildContainer(env: ImportMetaEnv = import.meta.env): Container {
   // The API client needs the session (for tokens) and the session needs the API client
-  // (to talk to /auth); the closure breaks the cycle.
-  let session!: SessionManager
-  const http = new ApiClient({
-    getToken: () => session.accessToken,
+  // (to talk to /auth). The callbacks only run later, after `session` exists, which
+  // breaks the cycle.
+  const http: ApiClient = new ApiClient({
+    getToken: (): string | null => session.accessToken,
     refresh: () => session.refresh(),
   })
-  const auth = new HttpAuthGateway(http)
-  session = new SessionManager(auth)
+  const auth: AuthGateway = new HttpAuthGateway(http)
+  const session: SessionManager = new SessionManager(auth)
 
   const graphql = createGraphqlClient({
     useMocks: env.VITE_USE_MOCKS !== 'false',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import ImagePicker from '@/components/recipe/ImagePicker.vue'
 import FormField from '@/components/shared/FormField.vue'
@@ -18,7 +18,7 @@ const router = useRouter()
 const form = useForm(['title', 'description', 'images'])
 const title = ref('')
 const description = ref('')
-const images = ref<File[]>([])
+const images = shallowRef<File[]>([]) // shallow: File objects must stay unproxied
 
 function onSubmit() {
   const input = { title: title.value, description: description.value, images: images.value }

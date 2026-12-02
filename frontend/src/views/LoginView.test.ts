@@ -43,13 +43,13 @@ describe('LoginView', () => {
     const { wrapper, router, login } = await render(vi.fn(async () => session), '/login?redirect=/library')
     await fill(wrapper, ' a@b.co ', 'longenough')
     expect(login).toHaveBeenCalledWith('a@b.co', 'longenough')
-    expect(router.currentRoute.value.fullPath).toBe('/library')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/library')) // lazy page loads
   })
 
   it('ignores an off-site redirect target', async () => {
     const { wrapper, router } = await render(vi.fn(async () => session), '/login?redirect=https://evil.example')
     await fill(wrapper, 'a@b.co', 'longenough')
-    expect(router.currentRoute.value.fullPath).toBe('/')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
   })
 
   it('shows a friendly message for bad credentials and stays on the page', async () => {

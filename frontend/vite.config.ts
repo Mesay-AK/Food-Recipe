@@ -28,7 +28,10 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: 'happy-dom',
+      // localStorage/sessionStorage need a real origin in happy-dom.
+      environmentOptions: { happyDOM: { url: 'http://localhost:3000' } },
       include: ['src/**/*.test.ts'],
+      setupFiles: ['src/test/setup.ts'],
     },
   }
 })

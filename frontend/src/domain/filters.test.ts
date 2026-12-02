@@ -3,7 +3,7 @@ import { emptyFilter, filterFromSelection, isEmptyFilter, matchesFilter, QUICK_M
 import type { RecipeSummary } from './recipe'
 
 const recipe = (over: Partial<RecipeSummary> = {}): RecipeSummary => ({
-  id: '1', title: 'Doro Wat', description: '', imageUrl: '', prepMinutes: 10, cookMinutes: 20, totalMinutes: 30,
+  id: '1', ownerId: 'u1', title: 'Doro Wat', description: '', imageUrl: '', prepMinutes: 10, cookMinutes: 20, totalMinutes: 30,
   servings: 4, calories: null, difficulty: 'easy', rating: 4, ratingCount: 1, tags: ['spicy', 'vegan'], price: null, ...over,
 })
 
