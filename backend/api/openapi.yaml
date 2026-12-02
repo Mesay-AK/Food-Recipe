@@ -183,13 +183,14 @@ paths:
                 recipe_id: {type: integer, minimum: 1}
       responses:
         "200":
-          description: Send the buyer to this URL
+          description: Send the buyer to checkout_url; later verify with tx_ref.
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   checkout_url: {type: string, format: uri}
+                  tx_ref: {type: string, description: "Purchase reference for POST /payments/{tx_ref}/verify."}
         "400": {description: "Recipe is free, or you own it"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {description: "Recipe not found"}

@@ -58,35 +58,43 @@ func NewService(store Store, gateway Gateway, cfg Config) *Service {
 	return &Service{store: store, gateway: gateway, cfg: cfg}
 }
 
-// StartPurchase prices and records a purchase and returns the gateway's checkout URL.
-func (s *Service) StartPurchase(ctx context.Context, userID string, recipeID int) (string, error) {
+// Started is the result of starting a purchase. The caller sends the buyer to
+// CheckoutURL and later asks to verify TxRef.
+type Started struct {
+	CheckoutURL string
+	TxRef       string
+}
+
+// StartPurchase prices and records a purchase and returns the gateway's checkout URL
+// together with the purchase's reference.
+func (s *Service) StartPurchase(ctx context.Context, userID string, recipeID int) (Started, error) {
 	recipe, err := s.store.GetRecipe(ctx, recipeID)
 	if err != nil {
-		return "", err
+		return Started{}, err
 	}
 	price, ok := new(big.Rat).SetString(strings.TrimSpace(recipe.Price))
 	if !ok || price.Sign() <= 0 {
-		return "", domain.ErrNotForSale
+		return Started{}, domain.ErrNotForSale
 	}
 	if recipe.OwnerID == userID {
-		return "", domain.ErrOwnRecipe
+		return Started{}, domain.ErrOwnRecipe
 	}
 	owned, err := s.store.HasSuccessfulPurchase(ctx, userID, recipeID)
 	if err != nil {
-		return "", err
+		return Started{}, err
 	}
 	if owned {
-		return "", domain.ErrAlreadyPurchased
+		return Started{}, domain.ErrAlreadyPurchased
 	}
 
 	user, err := s.store.GetUserByID(ctx, userID)
 	if err != nil {
-		return "", err
+		return Started{}, err
 	}
 
 	suffix, err := secret.RandomHex(12)
 	if err != nil {
-		return "", err
+		return Started{}, err
 	}
 	txRef := "bp-" + suffix
 	amount := price.FloatString(2)
@@ -94,13 +102,17 @@ func (s *Service) StartPurchase(ctx context.Context, userID string, recipeID int
 	if err := s.store.InsertPendingPurchase(ctx, domain.Purchase{
 		UserID: userID, RecipeID: recipeID, Amount: amount, TxRef: txRef,
 	}); err != nil {
-		return "", err
+		return Started{}, err
 	}
 
-	return s.gateway.Initialize(ctx, domain.Checkout{
+	checkoutURL, err := s.gateway.Initialize(ctx, domain.Checkout{
 		Amount: amount, Currency: currency, Email: user.Email, FirstName: user.Name,
 		TxRef: txRef, CallbackURL: s.cfg.CallbackURL, ReturnURL: s.cfg.ReturnURL,
 	})
+	if err != nil {
+		return Started{}, err
+	}
+	return Started{CheckoutURL: checkoutURL, TxRef: txRef}, nil
 }
 
 // VerifyForUser lets a buyer confirm their own purchase. Unknown references and other

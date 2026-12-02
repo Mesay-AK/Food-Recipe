@@ -26,14 +26,14 @@ func (s *Server) initiatePayment(c *gin.Context) {
 		badRequest(c, err, "recipe_id is required")
 		return
 	}
-	checkoutURL, err := s.deps.Payments.StartPurchase(c.Request.Context(), c.GetString(middleware.CtxUserID), req.RecipeID)
+	started, err := s.deps.Payments.StartPurchase(c.Request.Context(), c.GetString(middleware.CtxUserID), req.RecipeID)
 	if err != nil {
 		respondError(c, err,
 			withNotFound("Recipe not found"),
 			withFallback(http.StatusBadGateway, apierror.PaymentProvider, "Could not start payment"))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"checkout_url": checkoutURL})
+	c.JSON(http.StatusOK, gin.H{"checkout_url": started.CheckoutURL, "tx_ref": started.TxRef})
 }
 
 // verifyPayment lets the buyer confirm their own purchase after returning from the

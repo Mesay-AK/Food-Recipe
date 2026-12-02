@@ -425,8 +425,11 @@ func TestPurchaseJourney(t *testing.T) {
 	expect(t, buyer.do("POST", v1+"/payments", map[string]int{"recipe_id": 2}, nil), 400) // not for sale
 	rec := buyer.do("POST", v1+"/payments", map[string]int{"recipe_id": 1}, nil)
 	expect(t, rec, 200)
-	checkout := decode(t, rec)["checkout_url"].(string)
-	txRef := strings.TrimPrefix(checkout, "https://chapa.test/pay/")
+	body := decode(t, rec)
+	checkout, txRef := body["checkout_url"].(string), body["tx_ref"].(string)
+	if checkout != "https://chapa.test/pay/"+txRef {
+		t.Fatalf("checkout %q does not match tx_ref %q", checkout, txRef)
+	}
 	if p := h.db.Purchases[txRef]; p == nil || p.Status != "pending" || p.Amount != "150.00" {
 		t.Fatalf("pending purchase: %+v", p)
 	}

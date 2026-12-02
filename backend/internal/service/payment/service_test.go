@@ -30,11 +30,14 @@ func paid(amount, curr string) domain.Transaction {
 
 func start(t *testing.T, svc *Service) string {
 	t.Helper()
-	url, err := svc.StartPurchase(ctx, "buyer", 1)
+	started, err := svc.StartPurchase(ctx, "buyer", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimPrefix(url, "https://chapa.test/pay/")
+	if started.CheckoutURL != "https://chapa.test/pay/"+started.TxRef {
+		t.Fatalf("checkout url %q does not belong to %q", started.CheckoutURL, started.TxRef)
+	}
+	return started.TxRef
 }
 
 func TestStartPurchase(t *testing.T) {

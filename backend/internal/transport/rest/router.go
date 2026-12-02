@@ -13,6 +13,7 @@ import (
 	"food-recipe/internal/domain"
 	"food-recipe/internal/service/auth"
 	"food-recipe/internal/service/notification"
+	"food-recipe/internal/service/payment"
 	"food-recipe/internal/service/recipe"
 	"food-recipe/internal/transport/rest/apierror"
 	"food-recipe/internal/transport/rest/middleware"
@@ -33,7 +34,7 @@ type AuthService interface {
 }
 
 type PaymentService interface {
-	StartPurchase(ctx context.Context, userID string, recipeID int) (checkoutURL string, err error)
+	StartPurchase(ctx context.Context, userID string, recipeID int) (payment.Started, error)
 	VerifyForUser(ctx context.Context, userID, txRef string) (domain.PurchaseStatus, error)
 	Finalize(ctx context.Context, txRef string) (domain.PurchaseStatus, error)
 	VerifyWebhook(body []byte, headers http.Header) bool
