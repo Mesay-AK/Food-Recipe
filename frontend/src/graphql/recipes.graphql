@@ -58,7 +58,7 @@ query RecipesByIds($ids: [Int!]!) {
   }
 }
 
-query MyRecipes($userId: String!) {
+query MyRecipes($userId: uuid!) {
   recipes(where: { user_id: { _eq: $userId } }, order_by: [{ created_at: desc }]) {
     ...RecipeSummaryFields
   }

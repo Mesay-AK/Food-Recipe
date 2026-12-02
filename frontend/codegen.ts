@@ -1,25 +1,11 @@
 import type { CodegenConfig } from '@graphql-codegen/cli'
 
-// Types are generated from schema/schema.graphql by default. That file is the contract
-// the UI was built against; once Hasura is running, regenerate from the real thing with
-//   npm run codegen:remote
-// (introspects http://localhost:8080/v1/graphql, sending HASURA_ADMIN_SECRET if set) and
-// fix whatever the compiler then flags. It is the cheapest way to find schema drift.
-const remote = process.env.GRAPHQL_SCHEMA
-const schema = remote
-  ? [
-      {
-        [remote]: {
-          headers: process.env.HASURA_ADMIN_SECRET
-            ? { 'x-hasura-admin-secret': process.env.HASURA_ADMIN_SECRET }
-            : {},
-        },
-      },
-    ]
-  : ['schema/schema.graphql']
-
+// Types are generated from schema/schema.graphql, a snapshot of what Hasura exposes
+// (refresh it with `npm run schema:pull` after changing hasura/migrations or
+// hasura/metadata). Keeping the snapshot in git lets CI and fresh clones generate types
+// without a running Hasura, while a document that no longer matches the schema fails here.
 const config: CodegenConfig = {
-  schema,
+  schema: ['schema/schema.graphql'],
   documents: ['src/graphql/**/*.graphql'],
   generates: {
     'src/gql/': {
@@ -29,7 +15,7 @@ const config: CodegenConfig = {
         useTypeImports: true,
         enumsAsTypes: true,
         skipTypename: true,
-        scalars: { numeric: 'number | string', timestamptz: 'string' },
+        scalars: { numeric: 'number | string', timestamptz: 'string', uuid: 'string' },
       },
     },
   },

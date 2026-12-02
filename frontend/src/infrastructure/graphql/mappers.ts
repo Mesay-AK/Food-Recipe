@@ -29,7 +29,8 @@ export function toSummary(row: SummaryRow): RecipeSummary {
     imageUrl: featured?.image_url ?? placeholderImage(row.title, '🍽️'),
     prepMinutes: row.prep_minutes,
     cookMinutes: row.cook_minutes,
-    totalMinutes: row.total_minutes,
+    // A generated column: Hasura types it as nullable even though it is always set.
+    totalMinutes: row.total_minutes ?? row.prep_minutes + row.cook_minutes,
     servings: row.servings,
     calories: row.calories ?? null,
     difficulty: toDifficulty(row.difficulty),
