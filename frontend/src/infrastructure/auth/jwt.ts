@@ -4,7 +4,7 @@ interface Claims {
   name?: string
   email?: string
   exp?: number
-  'https://hasura.io/jwt/claims'?: { 'x-hasura-user-id'?: string; 'x-hasura-role'?: string }
+  'https://hasura.io/jwt/claims'?: { 'x-hasura-user-id'?: string; 'x-hasura-account-role'?: string }
 }
 
 /**
@@ -27,6 +27,6 @@ export function sessionFromAccessToken(accessToken: string): Session {
   return {
     accessToken,
     expiresAt: claims.exp * 1000,
-    user: { id, name: claims.name ?? '', email: claims.email ?? '', role: hasura['x-hasura-role'] ?? 'user' },
+    user: { id, name: claims.name ?? '', email: claims.email ?? '', role: hasura['x-hasura-account-role'] ?? 'user' },
   }
 }

@@ -31,16 +31,16 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil || p.UserID != "u1" || p.Role != "user" {
 		t.Fatalf("principal=%+v err=%v", p, err)
 	}
-	// Hasura needs the allowed-roles claim; check it in the raw token.
+	// Hasura REQUIRES default-role and allowed-roles; without them it rejects the token.
 	raw := &claims{}
-	if _, _, err := gojwt.NewParser().ParseUnverified(tok, raw); err != nil || len(raw.HasuraClaims.Roles) != 1 {
+	if _, _, err := gojwt.NewParser().ParseUnverified(tok, raw); err != nil || len(raw.HasuraClaims.Roles) != 1 || raw.HasuraClaims.DefaultRole != "user" {
 		t.Fatalf("roles: %+v %v", raw.HasuraClaims, err)
 	}
 
 	admin, _ := m.NewAccess(domain.User{ID: "a1", Role: "admin"})
 	raw = &claims{}
 	gojwt.NewParser().ParseUnverified(admin, raw)
-	if len(raw.HasuraClaims.Roles) != 2 {
+	if raw.HasuraClaims.DefaultRole != "user" || raw.HasuraClaims.AccountRole != "admin" || len(raw.HasuraClaims.Roles) != 2 {
 		t.Fatalf("admin roles: %+v", raw.HasuraClaims.Roles)
 	}
 }

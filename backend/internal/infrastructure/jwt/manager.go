@@ -20,10 +20,17 @@ const (
 	issuer     = "hasura-auth"
 )
 
+// hasuraClaims are the session variables Hasura reads from the token. Hasura REQUIRES
+// x-hasura-default-role and x-hasura-allowed-roles; without them every request is refused.
 type hasuraClaims struct {
-	UserID string   `json:"x-hasura-user-id"`
-	Role   string   `json:"x-hasura-role"`
-	Roles  []string `json:"x-hasura-allowed-roles"`
+	UserID string `json:"x-hasura-user-id"`
+	// The Hasura role requests run as. Always "user": that is the role the permissions in
+	// hasura/metadata are written for. (An explicit x-hasura-role would override it.)
+	DefaultRole string   `json:"x-hasura-default-role"`
+	Roles       []string `json:"x-hasura-allowed-roles"`
+	// The account's own role (user or admin), kept apart from the Hasura role. Custom
+	// x-hasura-* claims are available to permission rules as session variables.
+	AccountRole string `json:"x-hasura-account-role"`
 }
 
 type claims struct {
@@ -71,9 +78,10 @@ func (m *Manager) issue(key []byte, ttl time.Duration, u domain.User) (string, e
 		Name:  u.Name,
 		Email: u.Email,
 		HasuraClaims: hasuraClaims{
-			UserID: u.ID,
-			Role:   u.Role,
-			Roles:  rolesFor(u.Role),
+			UserID:      u.ID,
+			DefaultRole: domain.RoleUser,
+			Roles:       rolesFor(u.Role),
+			AccountRole: u.Role,
 		},
 		RegisteredClaims: gojwt.RegisteredClaims{
 			ID:        jti,
@@ -113,5 +121,5 @@ func parse(tokenString string, key []byte) (domain.Principal, error) {
 	if c.HasuraClaims.UserID == "" {
 		return domain.Principal{}, errors.New("token has no user id")
 	}
-	return domain.Principal{UserID: c.HasuraClaims.UserID, Role: c.HasuraClaims.Role}, nil
+	return domain.Principal{UserID: c.HasuraClaims.UserID, Role: c.HasuraClaims.AccountRole}, nil
 }

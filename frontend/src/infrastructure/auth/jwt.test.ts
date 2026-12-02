@@ -8,7 +8,7 @@ describe('sessionFromAccessToken', () => {
   it('reads the user and expiry', () => {
     const s = sessionFromAccessToken(token({
       name: 'Abebe Kebede', email: 'a@b.co', exp: 2000,
-      'https://hasura.io/jwt/claims': { 'x-hasura-user-id': 'u-1', 'x-hasura-role': 'admin' },
+      'https://hasura.io/jwt/claims': { 'x-hasura-user-id': 'u-1', 'x-hasura-account-role': 'admin' },
     }))
     expect(s).toMatchObject({ expiresAt: 2_000_000, user: { id: 'u-1', name: 'Abebe Kebede', email: 'a@b.co', role: 'admin' } })
   })
