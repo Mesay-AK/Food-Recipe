@@ -91,7 +91,24 @@ routes need `Authorization: Bearer <access token>`.
 | `POST /api/v1/webhooks/hasura/user-registered`, `…/purchase-confirmed` | `X-Webhook-Secret` | Hasura event triggers → emails |
 | `GET /healthz`, `GET /readyz` | – | Liveness / readiness (unversioned; Hasura reachable) |
 
-Request bodies other than uploads are limited to 1 MiB.
+Request bodies other than uploads are limited to 1 MiB (413 `payload_too_large`).
+
+### Errors
+
+Every failure, from any layer (handlers, auth middleware, rate limiter, unknown routes,
+panics), has the same body:
+
+```json
+{"error": {"code": "email_taken", "message": "email already registered", "request_id": "3f9c0a1b2d4e5f60"}}
+```
+
+Branch on `code` (stable, listed in the OpenAPI `Error` schema); `message` is for humans.
+`request_id` equals the `X-Request-ID` response header and the server log line. Internal
+failures are always `500 internal_error` with a generic message; the cause is only logged.
+
+How it works in code: services return `domain` sentinel errors (`domain.Invalid(...)` adds a
+client-safe explanation), and `transport/rest/errors.go` holds the one table that maps them
+to status and code.
 
 Sessions: access tokens last 15 minutes. The refresh token (7 days) lives only in an
 `HttpOnly; Secure; SameSite=Lax` cookie, is stored hashed, and is single-use: presenting

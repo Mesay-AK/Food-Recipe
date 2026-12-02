@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |
     Accounts, recipe images, payments and event webhooks. Everything else (browse, search,
-    likes, ...) is served by Hasura. Errors are `{"error": "message"}`.
+    likes, ...) is served by Hasura. Every error uses the same body, see the `Error` schema.
 servers:
   - url: http://localhost:8081
 tags:
@@ -289,13 +289,50 @@ components:
           schema: {$ref: "#/components/schemas/Error"}
     Unauthorized:
       description: Missing or invalid access token
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
     RateLimited:
       description: Too many requests (see Retry-After)
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
   schemas:
     Error:
       type: object
+      required: [error]
       properties:
-        error: {type: string}
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: Stable, machine-readable. Branch on this, not on `message`.
+              enum:
+                - invalid_request
+                - invalid_input
+                - invalid_image
+                - payload_too_large
+                - unauthorized
+                - invalid_credentials
+                - invalid_refresh_token
+                - invalid_reset_token
+                - forbidden
+                - not_found
+                - method_not_allowed
+                - email_taken
+                - not_for_sale
+                - own_recipe
+                - already_purchased
+                - payment_mismatch
+                - payment_provider_error
+                - too_many_requests
+                - invalid_signature
+                - internal_error
+                - service_unavailable
+            message: {type: string, description: "For humans; may change."}
+            request_id: {type: string, description: "Matches the X-Request-ID header and the server log."}
     Register:
       type: object
       required: [name, email, password]
