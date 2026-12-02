@@ -1,0 +1,65 @@
+fragment RecipeSummaryFields on recipes {
+  id
+  user_id
+  title
+  description
+  prep_minutes
+  cook_minutes
+  total_minutes
+  servings
+  calories
+  difficulty
+  price
+  rating_average
+  rating_count
+  recipe_images {
+    id
+    image_url
+    is_featured
+  }
+  recipe_tags {
+    tag
+  }
+}
+
+query RecipeList($where: recipes_bool_exp, $limit: Int = 24) {
+  recipes(
+    where: $where
+    order_by: [{ rating_average: desc_nulls_last }, { rating_count: desc }]
+    limit: $limit
+  ) {
+    ...RecipeSummaryFields
+  }
+}
+
+query RecipeById($id: Int!) {
+  recipes_by_pk(id: $id) {
+    ...RecipeSummaryFields
+    recipe_ingredients(order_by: [{ position: asc }]) {
+      id
+      position
+      name
+      quantity
+      unit
+      note
+    }
+    recipe_steps(order_by: [{ position: asc }]) {
+      id
+      position
+      instruction
+      duration_minutes
+    }
+  }
+}
+
+query RecipesByIds($ids: [Int!]!) {
+  recipes(where: { id: { _in: $ids } }, order_by: [{ created_at: desc }]) {
+    ...RecipeSummaryFields
+  }
+}
+
+query MyRecipes($userId: String!) {
+  recipes(where: { user_id: { _eq: $userId } }, order_by: [{ created_at: desc }]) {
+    ...RecipeSummaryFields
+  }
+}

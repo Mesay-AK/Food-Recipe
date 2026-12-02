@@ -1,0 +1,145 @@
+# The GraphQL contract the UI is written against, in the shape Hasura generates for the
+# tables below (see ../docs/hasura.md). It is a SUBSET and a PROPOSAL: `recipes` and
+# `recipe_images` exist in the backend today; the rest (steps, ingredients, tags, rating
+# columns, total_minutes ...) are planned. When Hasura has them, run
+# `npm run codegen:remote` to replace this file's role with the real schema.
+
+schema {
+  query: query_root
+}
+
+enum order_by {
+  asc
+  asc_nulls_last
+  desc
+  desc_nulls_last
+}
+
+input String_comparison_exp {
+  _eq: String
+  _in: [String!]
+  _ilike: String
+}
+
+input Int_comparison_exp {
+  _eq: Int
+  _in: [Int!]
+  _lte: Int
+  _gte: Int
+}
+
+input recipe_tags_bool_exp {
+  tag: String_comparison_exp
+}
+
+input recipes_bool_exp {
+  _and: [recipes_bool_exp!]
+  _or: [recipes_bool_exp!]
+  id: Int_comparison_exp
+  user_id: String_comparison_exp
+  title: String_comparison_exp
+  total_minutes: Int_comparison_exp
+  recipe_tags: recipe_tags_bool_exp
+}
+
+input purchases_bool_exp {
+  _and: [purchases_bool_exp!]
+  recipe_id: Int_comparison_exp
+  status: String_comparison_exp
+}
+
+input purchases_order_by {
+  created_at: order_by
+}
+
+input recipes_order_by {
+  rating_average: order_by
+  rating_count: order_by
+  total_minutes: order_by
+  created_at: order_by
+}
+
+type recipe_images {
+  id: Int!
+  image_url: String!
+  is_featured: Boolean!
+}
+
+type recipe_tags {
+  tag: String!
+}
+
+type recipe_ingredients {
+  id: Int!
+  position: Int!
+  name: String!
+  """Null for "to taste" style ingredients."""
+  quantity: numeric
+  unit: String
+  note: String
+}
+
+type recipe_steps {
+  id: Int!
+  position: Int!
+  instruction: String!
+  duration_minutes: Int
+}
+
+type recipes {
+  id: Int!
+  """Owner (users.id)."""
+  user_id: String!
+  title: String!
+  description: String
+  prep_minutes: Int!
+  cook_minutes: Int!
+  total_minutes: Int!
+  servings: Int!
+  calories: Int
+  difficulty: String!
+  """Null or 0 means free."""
+  price: numeric
+  rating_average: numeric
+  rating_count: Int!
+  created_at: timestamptz!
+  recipe_images: [recipe_images!]!
+  recipe_tags: [recipe_tags!]!
+  recipe_ingredients(order_by: [recipe_ingredients_order_by!]): [recipe_ingredients!]!
+  recipe_steps(order_by: [recipe_steps_order_by!]): [recipe_steps!]!
+}
+
+"""Row-level permissions must limit a user to their own purchases (docs/hasura.md)."""
+type purchases {
+  id: Int!
+  recipe_id: Int!
+  status: String!
+  created_at: timestamptz!
+  recipe: recipes
+}
+
+input recipe_ingredients_order_by {
+  position: order_by
+}
+
+input recipe_steps_order_by {
+  position: order_by
+}
+
+scalar numeric
+scalar timestamptz
+
+type query_root {
+  recipes(
+    where: recipes_bool_exp
+    order_by: [recipes_order_by!]
+    limit: Int
+    offset: Int
+  ): [recipes!]!
+  recipes_by_pk(id: Int!): recipes
+  purchases(
+    where: purchases_bool_exp
+    order_by: [purchases_order_by!]
+    limit: Int
+  ): [purchases!]!
+}

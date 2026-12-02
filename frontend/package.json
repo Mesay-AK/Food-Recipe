@@ -1,0 +1,50 @@
+{
+  "name": "beautiful-plate-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run codegen && vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "codegen": "graphql-codegen --config codegen.ts",
+    "codegen:remote": "GRAPHQL_SCHEMA=http://localhost:8080/v1/graphql graphql-codegen --config codegen.ts",
+    "typecheck": "vue-tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/playfair-display": "^5",
+    "@fontsource-variable/plus-jakarta-sans": "^5",
+    "@urql/vue": "^2",
+    "class-variance-authority": "^0.7",
+    "clsx": "^2",
+    "graphql": "^16.9.0",
+    "lucide-vue-next": "*",
+    "reka-ui": "^2",
+    "tailwind-merge": "^3",
+    "vue": "^3.5",
+    "vue-router": "^4.5",
+    "wonka": "^6"
+  },
+  "devDependencies": {
+    "@graphql-codegen/cli": "^5",
+    "@graphql-codegen/client-preset": "^4",
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^22",
+    "@vitejs/plugin-vue": "^5",
+    "@vue/test-utils": "^2",
+    "eslint": "^9",
+    "eslint-plugin-vue": "^9",
+    "happy-dom": "^15",
+    "tailwindcss": "^4",
+    "typescript": "~5.6",
+    "typescript-eslint": "^8",
+    "vite": "^6",
+    "vitest": "^2",
+    "vue-tsc": "^2"
+  }
+}
