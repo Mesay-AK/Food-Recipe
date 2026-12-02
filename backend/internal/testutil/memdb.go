@@ -1,5 +1,6 @@
-// Package testutil holds in-memory fakes used by the end-to-end tests. Nothing in the
-// production binary imports it.
+// Package testutil holds the in-memory fakes shared by the service and end-to-end tests:
+// one database implementing every repository port, plus fake mail, object storage and
+// payment gateway. Nothing in the production binary imports it.
 package testutil
 
 import (
@@ -8,25 +9,27 @@ import (
 	"sync"
 	"time"
 
-	"food-recipe/internal/database"
-	"food-recipe/internal/models"
+	"food-recipe/internal/domain"
 )
 
-// MemDB is an in-memory implementation of every Store interface the services use
-// (auth, payments, recipes), with the same semantics as the Hasura-backed client.
+// MemDB is an in-memory implementation of every repository interface the services use
+// (auth, payment, recipe, ...), with the same semantics as the Hasura adapter. Tests
+// may read and seed the exported maps directly while no request is in flight.
 type MemDB struct {
 	mu sync.Mutex
 
-	Users     map[string]models.User
+	Users     map[string]domain.User
 	Refresh   map[string]string // token hash -> user id
 	Resets    map[string]ResetRow
-	Recipes   map[int]database.Recipe
-	Images    map[int]database.RecipeImageInfo
-	Featured  map[int]int // recipe id -> featured image id
-	Purchases map[string]*models.Purchase
+	Recipes   map[int]domain.Recipe
+	Images    map[int]domain.RecipeImage
+	Purchases map[string]*domain.Purchase // by tx_ref
 
-	PingErr error // set to make /readyz fail
-	nextID  int
+	// Failures injects an error into the named method (e.g. "GetUserByEmail").
+	Failures map[string]error
+	PingErr  error // set to make readiness checks fail
+
+	nextID int
 }
 
 type ResetRow struct {
@@ -36,46 +39,72 @@ type ResetRow struct {
 
 func NewMemDB() *MemDB {
 	return &MemDB{
-		Users: map[string]models.User{}, Refresh: map[string]string{}, Resets: map[string]ResetRow{},
-		Recipes: map[int]database.Recipe{}, Images: map[int]database.RecipeImageInfo{},
-		Featured: map[int]int{}, Purchases: map[string]*models.Purchase{}, nextID: 100,
+		Users: map[string]domain.User{}, Refresh: map[string]string{}, Resets: map[string]ResetRow{},
+		Recipes: map[int]domain.Recipe{}, Images: map[int]domain.RecipeImage{},
+		Purchases: map[string]*domain.Purchase{}, Failures: map[string]error{}, nextID: 100,
 	}
 }
 
 func (m *MemDB) id() int { m.nextID++; return m.nextID }
 
+func (m *MemDB) failure(method string) error { return m.Failures[method] }
+
+// AddUser seeds a user and returns it with its generated id.
+func (m *MemDB) AddUser(name, email string) domain.User {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := domain.User{ID: fmt.Sprintf("user-%d", m.id()), Name: name, Email: email, Role: domain.RoleUser}
+	m.Users[u.ID] = u
+	return u
+}
+
 // AddRecipe seeds a recipe (e.g. a priced one owned by another user).
 func (m *MemDB) AddRecipe(id int, ownerID, title, price string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.Recipes[id] = database.Recipe{ID: id, Title: title, OwnerID: ownerID, Price: price}
+	m.Recipes[id] = domain.Recipe{ID: id, Title: title, OwnerID: ownerID, Price: price}
+}
+
+// FeaturedImage returns the id of the recipe's featured image, or 0.
+func (m *MemDB) FeaturedImage(recipeID int) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, img := range m.Images {
+		if img.RecipeID == recipeID && img.IsFeatured {
+			return id
+		}
+	}
+	return 0
 }
 
 func (m *MemDB) Ping(context.Context) error { return m.PingErr }
 
 // ---- users / sessions ----
 
-func (m *MemDB) GetUserByEmail(_ context.Context, email string) (models.User, error) {
+func (m *MemDB) GetUserByEmail(_ context.Context, email string) (domain.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.failure("GetUserByEmail"); err != nil {
+		return domain.User{}, err
+	}
 	for _, u := range m.Users {
 		if u.Email == email {
 			return u, nil
 		}
 	}
-	return models.User{}, database.ErrUserNotFound
+	return domain.User{}, domain.ErrUserNotFound
 }
 
-func (m *MemDB) GetUserByID(_ context.Context, id string) (models.User, error) {
+func (m *MemDB) GetUserByID(_ context.Context, id string) (domain.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if u, ok := m.Users[id]; ok {
 		return u, nil
 	}
-	return models.User{}, database.ErrUserNotFound
+	return domain.User{}, domain.ErrUserNotFound
 }
 
-func (m *MemDB) InsertUser(_ context.Context, u models.User) (models.User, error) {
+func (m *MemDB) InsertUser(_ context.Context, u domain.User) (domain.User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	u.ID = fmt.Sprintf("user-%d", m.id())
@@ -113,7 +142,7 @@ func (m *MemDB) ConsumeRefreshToken(_ context.Context, hash string) (string, err
 	defer m.mu.Unlock()
 	uid, ok := m.Refresh[hash]
 	if !ok {
-		return "", database.ErrInvalidRefreshToken
+		return "", domain.ErrInvalidRefreshToken
 	}
 	delete(m.Refresh, hash)
 	return uid, nil
@@ -132,72 +161,79 @@ func (m *MemDB) ConsumePasswordResetToken(_ context.Context, hash string) (strin
 	row, ok := m.Resets[hash]
 	delete(m.Resets, hash)
 	if !ok || time.Now().After(row.Expires) {
-		return "", database.ErrInvalidResetToken
+		return "", domain.ErrInvalidResetToken
 	}
 	return row.UserID, nil
 }
 
-func (m *MemDB) UpdateUserPassword(_ context.Context, userID, hashed string) error {
+func (m *MemDB) UpdateUserPassword(_ context.Context, userID, hash string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	u, ok := m.Users[userID]
 	if !ok {
-		return database.ErrUserNotFound
+		return domain.ErrUserNotFound
 	}
-	u.Password = hashed
+	u.PasswordHash = hash
 	m.Users[userID] = u
 	return nil
 }
 
 // ---- recipes ----
 
-func (m *MemDB) InsertRecipeWithImages(_ context.Context, userID, title, _ string, imgs []models.RecipeImage) (map[string]interface{}, error) {
+func (m *MemDB) InsertRecipeWithImages(_ context.Context, r domain.Recipe) (domain.Recipe, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	rid := m.id()
-	m.Recipes[rid] = database.Recipe{ID: rid, Title: title, OwnerID: userID, Price: "0"}
-	var out []map[string]interface{}
-	for _, img := range imgs {
-		iid := m.id()
-		m.Images[iid] = database.RecipeImageInfo{ID: iid, RecipeID: rid, ImageURL: img.ImageURL, OwnerID: userID}
-		if img.IsFeatured {
-			m.Featured[rid] = iid
-		}
-		out = append(out, map[string]interface{}{"id": iid, "image_url": img.ImageURL, "is_featured": img.IsFeatured})
+	if err := m.failure("InsertRecipeWithImages"); err != nil {
+		return domain.Recipe{}, err
 	}
-	return map[string]interface{}{"insert_recipes_one": map[string]interface{}{"id": rid, "title": title, "recipe_images": out}}, nil
+	r.ID = m.id()
+	if r.Price == "" {
+		r.Price = "0"
+	}
+	imgs := make([]domain.RecipeImage, len(r.Images))
+	for i, img := range r.Images {
+		img.ID, img.RecipeID = m.id(), r.ID
+		m.Images[img.ID] = img
+		imgs[i] = img
+	}
+	r.Images = imgs
+	stored := r
+	stored.Images = nil
+	m.Recipes[r.ID] = stored
+	return r, nil
 }
 
-func (m *MemDB) GetRecipeImageWithOwner(_ context.Context, id int) (database.RecipeImageInfo, error) {
+func (m *MemDB) GetRecipeImageWithOwner(_ context.Context, id int) (domain.RecipeImage, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if i, ok := m.Images[id]; ok {
-		return i, nil
+	img, ok := m.Images[id]
+	if !ok {
+		return domain.RecipeImage{}, "", domain.ErrNotFound
 	}
-	return database.RecipeImageInfo{}, database.ErrNotFound
+	return img, m.Recipes[img.RecipeID].OwnerID, nil
 }
 
-func (m *MemDB) GetRecipeOwner(ctx context.Context, id int) (string, error) {
-	r, err := m.GetRecipe(ctx, id)
-	return r.OwnerID, err
-}
-
-func (m *MemDB) GetRecipe(_ context.Context, id int) (database.Recipe, error) {
+func (m *MemDB) GetRecipe(_ context.Context, id int) (domain.Recipe, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if r, ok := m.Recipes[id]; ok {
 		return r, nil
 	}
-	return database.Recipe{}, database.ErrNotFound
+	return domain.Recipe{}, domain.ErrNotFound
 }
 
 func (m *MemDB) UpdateFeaturedImage(_ context.Context, recipeID, imageID int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if img, ok := m.Images[imageID]; !ok || img.RecipeID != recipeID {
-		return database.ErrNotFound
+		return domain.ErrNotFound
 	}
-	m.Featured[recipeID] = imageID
+	for id, img := range m.Images {
+		if img.RecipeID == recipeID {
+			img.IsFeatured = id == imageID
+			m.Images[id] = img
+		}
+	}
 	return nil
 }
 
@@ -205,7 +241,7 @@ func (m *MemDB) DeleteRecipeImage(_ context.Context, id int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.Images[id]; !ok {
-		return database.ErrNotFound
+		return domain.ErrNotFound
 	}
 	delete(m.Images, id)
 	return nil
@@ -213,38 +249,38 @@ func (m *MemDB) DeleteRecipeImage(_ context.Context, id int) error {
 
 // ---- purchases ----
 
-func (m *MemDB) InsertPendingPurchase(_ context.Context, p models.Purchase) error {
+func (m *MemDB) InsertPendingPurchase(_ context.Context, p domain.Purchase) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	p.Status = "pending"
+	p.Status = domain.PurchasePending
 	m.Purchases[p.TxRef] = &p
 	return nil
 }
 
-func (m *MemDB) GetPurchaseByTxRef(_ context.Context, ref string) (models.Purchase, error) {
+func (m *MemDB) GetPurchaseByTxRef(_ context.Context, ref string) (domain.Purchase, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if p, ok := m.Purchases[ref]; ok {
 		return *p, nil
 	}
-	return models.Purchase{}, database.ErrNotFound
+	return domain.Purchase{}, domain.ErrNotFound
 }
 
 func (m *MemDB) HasSuccessfulPurchase(_ context.Context, userID string, recipeID int) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, p := range m.Purchases {
-		if p.UserID == userID && p.RecipeID == int64(recipeID) && p.Status == "success" {
+		if p.UserID == userID && p.RecipeID == recipeID && p.Status == domain.PurchaseSuccess {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-func (m *MemDB) SetPendingPurchaseStatus(_ context.Context, ref, status string) (bool, error) {
+func (m *MemDB) SetPendingPurchaseStatus(_ context.Context, ref string, status domain.PurchaseStatus) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if p, ok := m.Purchases[ref]; ok && p.Status == "pending" {
+	if p, ok := m.Purchases[ref]; ok && p.Status == domain.PurchasePending {
 		p.Status = status
 		return true, nil
 	}
