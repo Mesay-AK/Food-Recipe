@@ -6,8 +6,8 @@ sell premium recipes (payments through [Chapa](https://chapa.co), Ethiopian birr
 > **Status: backend in active development.** Authentication, recipe image management,
 > payments and transactional email are implemented and tested in this repository.
 > The database schema, Hasura API and permissions are in [`hasura/`](hasura) and verified
-> against a live Hasura by an integration suite. Postgres functions/triggers, computed
-> fields, Hasura actions and event triggers are still to come. See
+> against a live Hasura by an integration suite, together with the Postgres triggers,
+> functions and computed fields. Hasura actions and event triggers are still to come. See
 > [Project status](#project-status).
 
 ## Architecture
@@ -43,7 +43,8 @@ flowchart LR
 | Welcome / purchase emails via Hasura event triggers | Implemented, tested |
 | Browse, search, filter by category / time / ingredients, creators | Planned (Hasura) |
 | Tables and permissions for recipes, steps, ingredients, categories, tags, likes, bookmarks, comments, ratings, purchases | **Done**, tested against live Hasura |
-| Rating average/count trigger, Postgres functions, computed fields, Hasura actions and event triggers | Planned |
+| Postgres triggers (rating average, single cover photo, updated_at), search and related-recipes functions, computed fields (likes, comments, `is_unlocked`, ...) | **Done**, tested against live Hasura |
+| Hasura actions (login, register, upload) and event triggers | Planned |
 | Gating premium recipe content to buyers | **Done** in Hasura permissions (owner and buyers only), tested |
 | Hasura migrations and metadata in the repo | **Done** — see [docs/hasura.md](docs/hasura.md) |
 
@@ -223,7 +224,3 @@ golangci-lint and govulncheck.
 * Add a unique constraint on `users.email` and `purchases.tx_ref` (see
   [docs/hasura.md](docs/hasura.md)); the application-level checks are racy on their own.
 
-## License
-
-No license file has been added yet. Add a `LICENSE` before publishing or accepting
-contributions.

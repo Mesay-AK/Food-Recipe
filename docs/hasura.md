@@ -70,7 +70,7 @@ frontend's types follow (a query that no longer matches fails at codegen, not in
 | --- | --- |
 | `users`, `refresh_tokens`, `reset_requests` | Accounts and sign-in. Passwords and tokens are stored hashed. Tracked in Hasura **only** so the Go service can use them; no role can read them. |
 | `categories` | Seeded reference data listed on the home page. |
-| `recipes` | Title, description, `prep_minutes`, `cook_minutes`, **generated** `total_minutes`, servings, calories, difficulty, `price` (ETB; NULL or 0 = free), `rating_average` / `rating_count` (maintained from ratings), author, category. |
+| `recipes` | Title, description, `prep_minutes`, `cook_minutes`, **generated** `total_minutes`, servings, calories, difficulty, `price` (ETB; NULL or 0 = free), `rating_average` / `rating_count` (kept up to date by a trigger), author, category. |
 | `recipe_images` | Photo URLs (Cloudinary), one featured per recipe. |
 | `recipe_steps`, `recipe_ingredients` | The method and ingredients, each its own table, ordered by `position`. |
 | `recipe_tags` | Dietary/style tags (`vegan`, `spicy`, ...) used by the filter pills. |
@@ -103,14 +103,46 @@ and belongs to the Go service alone.
 This is checked by `integration_test.go`, which signs in as different people (real JWTs from
 the Go token manager) and tries to break each rule.
 
+## Database logic: triggers, functions, computed fields
+
+Rules that must hold whichever client writes the data live in Postgres itself (migrations 6
+and 7), and Hasura exposes the results through GraphQL.
+
+**Triggers**
+
+| Trigger | What it guarantees |
+| --- | --- |
+| `ratings_refresh_recipe` | `recipes.rating_average` and `rating_count` always match the `ratings` table (insert, change or delete a rating). Clients cannot write those columns. |
+| `recipe_images_single_featured` | A recipe with photos has exactly one cover: featuring one un-features the others, the first photo becomes the cover, and deleting the cover promotes the next photo. |
+| `*_set_updated_at` | `updated_at` moves when a recipe, comment or rating really changes. A new rating does not count as editing the recipe. |
+
+**Computed fields** (extra GraphQL fields on a row, backed by SQL functions)
+
+| On | Field | Meaning |
+| --- | --- | --- |
+| `recipes` | `like_count`, `comment_count` | Public counts. |
+| `recipes` | `featured_image_url` | The cover photo, so a card needs no extra query. |
+| `recipes` | `is_liked_by_me`, `is_bookmarked_by_me`, `my_rating` | The caller's own state (false / null when signed out). |
+| `recipes` | `is_unlocked` | Can the caller read the method and ingredients (free, own or bought)? Same rule as the permissions, so the UI can show a paywall from one field. |
+| `users` | `recipe_count` | How many recipes a creator has published. |
+
+**Query functions**
+
+| Function | Use |
+| --- | --- |
+| `search_recipes(search)` | Best match first across title, description and ingredients, tolerant of small typos. Ingredients are only searched on recipes the caller may read in full, so searching cannot probe a premium recipe's hidden ingredients. |
+| `related_recipes(for_recipe)` | "More like this": same category first, then most shared tags, then best rated. Add `limit`. |
+
+```graphql
+{ search_recipes(args: {search: "berbere"}, limit: 10) { id title like_count featured_image_url } }
+```
+
+A generated column also exists: `recipes.total_minutes` is always `prep_minutes + cook_minutes`.
+
 ## Coming next
 
-Not built yet, in order: Postgres functions and triggers (a trigger to keep a recipe's rating
-average and count in step with `ratings`, one-featured-image-per-recipe, `updated_at`;
-ingredient search), computed fields (like count, "liked by me"), Hasura **actions** (login,
-register, image upload calling the Go service) and **event triggers** (the welcome and
-purchase emails; the Go handlers exist, see below). Until then `rating_average` stays empty
-and `updated_at` is only set on creation.
+Hasura **actions** (login, register and image upload calling the Go service) and Hasura
+**event triggers** that call the existing Go email handlers (see below).
 
 ### Event triggers (the Go handlers already exist)
 
