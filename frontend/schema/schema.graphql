@@ -2302,6 +2302,106 @@ type query_root {
   recipes_by_pk(id: Int!): recipes
 
   """
+  execute function "related_recipes" which returns "recipes"
+  """
+  related_recipes(
+    """
+    input parameters for function "related_recipes"
+    """
+    args: related_recipes_args!
+
+    """distinct select on columns"""
+    distinct_on: [recipes_select_column!]
+
+    """limit the number of rows returned"""
+    limit: Int
+
+    """skip the first n rows. Use only with order_by"""
+    offset: Int
+
+    """sort the rows by one or more columns"""
+    order_by: [recipes_order_by!]
+
+    """filter the rows returned"""
+    where: recipes_bool_exp
+  ): [recipes!]!
+
+  """
+  execute function "related_recipes" and query aggregates on result of table type "recipes"
+  """
+  related_recipes_aggregate(
+    """
+    input parameters for function "related_recipes_aggregate"
+    """
+    args: related_recipes_args!
+
+    """distinct select on columns"""
+    distinct_on: [recipes_select_column!]
+
+    """limit the number of rows returned"""
+    limit: Int
+
+    """skip the first n rows. Use only with order_by"""
+    offset: Int
+
+    """sort the rows by one or more columns"""
+    order_by: [recipes_order_by!]
+
+    """filter the rows returned"""
+    where: recipes_bool_exp
+  ): recipes_aggregate!
+
+  """
+  execute function "search_recipes" which returns "recipes"
+  """
+  search_recipes(
+    """
+    input parameters for function "search_recipes"
+    """
+    args: search_recipes_args!
+
+    """distinct select on columns"""
+    distinct_on: [recipes_select_column!]
+
+    """limit the number of rows returned"""
+    limit: Int
+
+    """skip the first n rows. Use only with order_by"""
+    offset: Int
+
+    """sort the rows by one or more columns"""
+    order_by: [recipes_order_by!]
+
+    """filter the rows returned"""
+    where: recipes_bool_exp
+  ): [recipes!]!
+
+  """
+  execute function "search_recipes" and query aggregates on result of table type "recipes"
+  """
+  search_recipes_aggregate(
+    """
+    input parameters for function "search_recipes_aggregate"
+    """
+    args: search_recipes_args!
+
+    """distinct select on columns"""
+    distinct_on: [recipes_select_column!]
+
+    """limit the number of rows returned"""
+    limit: Int
+
+    """skip the first n rows. Use only with order_by"""
+    offset: Int
+
+    """sort the rows by one or more columns"""
+    order_by: [recipes_order_by!]
+
+    """filter the rows returned"""
+    where: recipes_bool_exp
+  ): recipes_aggregate!
+
+  """
   fetch data from the table: "users"
   """
   users(
@@ -3783,6 +3883,11 @@ type recipes {
   category: categories
   category_id: Int
 
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
+
   """An array relationship"""
   comments(
     """distinct select on columns"""
@@ -3822,7 +3927,32 @@ type recipes {
   created_at: timestamptz!
   description: String!
   difficulty: String!
+
+  """
+  A computed field, executes function "recipe_featured_image_url"
+  """
+  featured_image_url: String
   id: Int!
+
+  """
+  A computed field, executes function "recipe_is_bookmarked_by_me"
+  """
+  is_bookmarked_by_me: Boolean
+
+  """
+  A computed field, executes function "recipe_is_liked_by_me"
+  """
+  is_liked_by_me: Boolean
+
+  """
+  A computed field, executes function "recipe_is_unlocked"
+  """
+  is_unlocked: Boolean
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
 
   """An array relationship"""
   likes(
@@ -3859,6 +3989,11 @@ type recipes {
     """filter the rows returned"""
     where: likes_bool_exp
   ): likes_aggregate!
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Int!
   price: numeric
 
@@ -4053,8 +4188,23 @@ input recipes_aggregate_order_by {
 type recipes_avg_fields {
   calories: Float
   category_id: Float
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Float
   id: Float
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Float
   price: Float
   rating_average: Float
@@ -4092,15 +4242,22 @@ input recipes_bool_exp {
   calories: Int_comparison_exp
   category: categories_bool_exp
   category_id: Int_comparison_exp
+  comment_count: Int_comparison_exp
   comments: comments_bool_exp
   comments_aggregate: comments_aggregate_bool_exp
   cook_minutes: Int_comparison_exp
   created_at: timestamptz_comparison_exp
   description: String_comparison_exp
   difficulty: String_comparison_exp
+  featured_image_url: String_comparison_exp
   id: Int_comparison_exp
+  is_bookmarked_by_me: Boolean_comparison_exp
+  is_liked_by_me: Boolean_comparison_exp
+  is_unlocked: Boolean_comparison_exp
+  like_count: Int_comparison_exp
   likes: likes_bool_exp
   likes_aggregate: likes_aggregate_bool_exp
+  my_rating: smallint_comparison_exp
   prep_minutes: Int_comparison_exp
   price: numeric_comparison_exp
   purchases: purchases_bool_exp
@@ -4167,11 +4324,31 @@ input recipes_insert_input {
 type recipes_max_fields {
   calories: Int
   category_id: Int
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Int
   created_at: timestamptz
   description: String
   difficulty: String
+
+  """
+  A computed field, executes function "recipe_featured_image_url"
+  """
+  featured_image_url: String
   id: Int
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Int
   price: numeric
   rating_average: numeric
@@ -4209,11 +4386,31 @@ input recipes_max_order_by {
 type recipes_min_fields {
   calories: Int
   category_id: Int
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Int
   created_at: timestamptz
   description: String
   difficulty: String
+
+  """
+  A computed field, executes function "recipe_featured_image_url"
+  """
+  featured_image_url: String
   id: Int
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Int
   price: numeric
   rating_average: numeric
@@ -4284,13 +4481,20 @@ input recipes_order_by {
   calories: order_by
   category: categories_order_by
   category_id: order_by
+  comment_count: order_by
   comments_aggregate: comments_aggregate_order_by
   cook_minutes: order_by
   created_at: order_by
   description: order_by
   difficulty: order_by
+  featured_image_url: order_by
   id: order_by
+  is_bookmarked_by_me: order_by
+  is_liked_by_me: order_by
+  is_unlocked: order_by
+  like_count: order_by
   likes_aggregate: likes_aggregate_order_by
+  my_rating: order_by
   prep_minutes: order_by
   price: order_by
   purchases_aggregate: purchases_aggregate_order_by
@@ -4385,8 +4589,23 @@ input recipes_set_input {
 type recipes_stddev_fields {
   calories: Float
   category_id: Float
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Float
   id: Float
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Float
   price: Float
   rating_average: Float
@@ -4415,8 +4634,23 @@ input recipes_stddev_order_by {
 type recipes_stddev_pop_fields {
   calories: Float
   category_id: Float
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Float
   id: Float
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Float
   price: Float
   rating_average: Float
@@ -4445,8 +4679,23 @@ input recipes_stddev_pop_order_by {
 type recipes_stddev_samp_fields {
   calories: Float
   category_id: Float
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Float
   id: Float
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Float
   price: Float
   rating_average: Float
@@ -4506,8 +4755,23 @@ input recipes_stream_cursor_value_input {
 type recipes_sum_fields {
   calories: Int
   category_id: Int
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Int
   id: Int
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Int
   price: numeric
   rating_average: numeric
@@ -4579,8 +4843,23 @@ input recipes_updates {
 type recipes_var_pop_fields {
   calories: Float
   category_id: Float
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Float
   id: Float
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Float
   price: Float
   rating_average: Float
@@ -4609,8 +4888,23 @@ input recipes_var_pop_order_by {
 type recipes_var_samp_fields {
   calories: Float
   category_id: Float
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Float
   id: Float
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Float
   price: Float
   rating_average: Float
@@ -4639,8 +4933,23 @@ input recipes_var_samp_order_by {
 type recipes_variance_fields {
   calories: Float
   category_id: Float
+
+  """
+  A computed field, executes function "recipe_comment_count"
+  """
+  comment_count: Int
   cook_minutes: Float
   id: Float
+
+  """
+  A computed field, executes function "recipe_like_count"
+  """
+  like_count: Int
+
+  """
+  A computed field, executes function "recipe_my_rating"
+  """
+  my_rating: smallint
   prep_minutes: Float
   price: Float
   rating_average: Float
@@ -4663,6 +4972,14 @@ input recipes_variance_order_by {
   rating_count: order_by
   servings: order_by
   total_minutes: order_by
+}
+
+input related_recipes_args {
+  for_recipe: Int
+}
+
+input search_recipes_args {
+  search: String
 }
 
 scalar smallint
@@ -5183,6 +5500,106 @@ type subscription_root {
   ): [recipes!]!
 
   """
+  execute function "related_recipes" which returns "recipes"
+  """
+  related_recipes(
+    """
+    input parameters for function "related_recipes"
+    """
+    args: related_recipes_args!
+
+    """distinct select on columns"""
+    distinct_on: [recipes_select_column!]
+
+    """limit the number of rows returned"""
+    limit: Int
+
+    """skip the first n rows. Use only with order_by"""
+    offset: Int
+
+    """sort the rows by one or more columns"""
+    order_by: [recipes_order_by!]
+
+    """filter the rows returned"""
+    where: recipes_bool_exp
+  ): [recipes!]!
+
+  """
+  execute function "related_recipes" and query aggregates on result of table type "recipes"
+  """
+  related_recipes_aggregate(
+    """
+    input parameters for function "related_recipes_aggregate"
+    """
+    args: related_recipes_args!
+
+    """distinct select on columns"""
+    distinct_on: [recipes_select_column!]
+
+    """limit the number of rows returned"""
+    limit: Int
+
+    """skip the first n rows. Use only with order_by"""
+    offset: Int
+
+    """sort the rows by one or more columns"""
+    order_by: [recipes_order_by!]
+
+    """filter the rows returned"""
+    where: recipes_bool_exp
+  ): recipes_aggregate!
+
+  """
+  execute function "search_recipes" which returns "recipes"
+  """
+  search_recipes(
+    """
+    input parameters for function "search_recipes"
+    """
+    args: search_recipes_args!
+
+    """distinct select on columns"""
+    distinct_on: [recipes_select_column!]
+
+    """limit the number of rows returned"""
+    limit: Int
+
+    """skip the first n rows. Use only with order_by"""
+    offset: Int
+
+    """sort the rows by one or more columns"""
+    order_by: [recipes_order_by!]
+
+    """filter the rows returned"""
+    where: recipes_bool_exp
+  ): [recipes!]!
+
+  """
+  execute function "search_recipes" and query aggregates on result of table type "recipes"
+  """
+  search_recipes_aggregate(
+    """
+    input parameters for function "search_recipes_aggregate"
+    """
+    args: search_recipes_args!
+
+    """distinct select on columns"""
+    distinct_on: [recipes_select_column!]
+
+    """limit the number of rows returned"""
+    limit: Int
+
+    """skip the first n rows. Use only with order_by"""
+    offset: Int
+
+    """sort the rows by one or more columns"""
+    order_by: [recipes_order_by!]
+
+    """filter the rows returned"""
+    where: recipes_bool_exp
+  ): recipes_aggregate!
+
+  """
   fetch data from the table: "users"
   """
   users(
@@ -5265,6 +5682,11 @@ type users {
   id: uuid!
   name: String!
 
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
+
   """An array relationship"""
   recipes(
     """distinct select on columns"""
@@ -5314,9 +5736,25 @@ type users_aggregate {
 aggregate fields of "users"
 """
 type users_aggregate_fields {
+  avg: users_avg_fields
   count(columns: [users_select_column!], distinct: Boolean): Int!
   max: users_max_fields
   min: users_min_fields
+  stddev: users_stddev_fields
+  stddev_pop: users_stddev_pop_fields
+  stddev_samp: users_stddev_samp_fields
+  sum: users_sum_fields
+  var_pop: users_var_pop_fields
+  var_samp: users_var_samp_fields
+  variance: users_variance_fields
+}
+
+"""aggregate avg on columns"""
+type users_avg_fields {
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
 }
 
 """
@@ -5329,6 +5767,7 @@ input users_bool_exp {
   created_at: timestamptz_comparison_exp
   id: uuid_comparison_exp
   name: String_comparison_exp
+  recipe_count: Int_comparison_exp
   recipes: recipes_bool_exp
   recipes_aggregate: recipes_aggregate_bool_exp
 }
@@ -5338,6 +5777,11 @@ type users_max_fields {
   created_at: timestamptz
   id: uuid
   name: String
+
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
 }
 
 """aggregate min on columns"""
@@ -5345,6 +5789,11 @@ type users_min_fields {
   created_at: timestamptz
   id: uuid
   name: String
+
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
 }
 
 """Ordering options when selecting data from "users"."""
@@ -5352,6 +5801,7 @@ input users_order_by {
   created_at: order_by
   id: order_by
   name: order_by
+  recipe_count: order_by
   recipes_aggregate: recipes_aggregate_order_by
 }
 
@@ -5367,6 +5817,30 @@ enum users_select_column {
 
   """column name"""
   name
+}
+
+"""aggregate stddev on columns"""
+type users_stddev_fields {
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
+}
+
+"""aggregate stddev_pop on columns"""
+type users_stddev_pop_fields {
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
+}
+
+"""aggregate stddev_samp on columns"""
+type users_stddev_samp_fields {
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
 }
 
 """
@@ -5385,6 +5859,38 @@ input users_stream_cursor_value_input {
   created_at: timestamptz
   id: uuid
   name: String
+}
+
+"""aggregate sum on columns"""
+type users_sum_fields {
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
+}
+
+"""aggregate var_pop on columns"""
+type users_var_pop_fields {
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
+}
+
+"""aggregate var_samp on columns"""
+type users_var_samp_fields {
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
+}
+
+"""aggregate variance on columns"""
+type users_variance_fields {
+  """
+  A computed field, executes function "user_recipe_count"
+  """
+  recipe_count: Int
 }
 
 scalar uuid

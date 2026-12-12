@@ -1735,6 +1735,14 @@ export type Query_Root = {
   recipes_aggregate: Recipes_Aggregate;
   /** fetch data from the table: "recipes" using primary key columns */
   recipes_by_pk?: Maybe<Recipes>;
+  /** execute function "related_recipes" which returns "recipes" */
+  related_recipes: Array<Recipes>;
+  /** execute function "related_recipes" and query aggregates on result of table type "recipes" */
+  related_recipes_aggregate: Recipes_Aggregate;
+  /** execute function "search_recipes" which returns "recipes" */
+  search_recipes: Array<Recipes>;
+  /** execute function "search_recipes" and query aggregates on result of table type "recipes" */
+  search_recipes_aggregate: Recipes_Aggregate;
   /** fetch data from the table: "users" */
   users: Array<Users>;
   /** fetch aggregated fields from the table: "users" */
@@ -1953,6 +1961,46 @@ export type Query_RootRecipes_AggregateArgs = {
 
 export type Query_RootRecipes_By_PkArgs = {
   id: Scalars['Int']['input'];
+};
+
+
+export type Query_RootRelated_RecipesArgs = {
+  args: Related_Recipes_Args;
+  distinct_on?: InputMaybe<Array<Recipes_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Recipes_Order_By>>;
+  where?: InputMaybe<Recipes_Bool_Exp>;
+};
+
+
+export type Query_RootRelated_Recipes_AggregateArgs = {
+  args: Related_Recipes_Args;
+  distinct_on?: InputMaybe<Array<Recipes_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Recipes_Order_By>>;
+  where?: InputMaybe<Recipes_Bool_Exp>;
+};
+
+
+export type Query_RootSearch_RecipesArgs = {
+  args: Search_Recipes_Args;
+  distinct_on?: InputMaybe<Array<Recipes_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Recipes_Order_By>>;
+  where?: InputMaybe<Recipes_Bool_Exp>;
+};
+
+
+export type Query_RootSearch_Recipes_AggregateArgs = {
+  args: Search_Recipes_Args;
+  distinct_on?: InputMaybe<Array<Recipes_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Recipes_Order_By>>;
+  where?: InputMaybe<Recipes_Bool_Exp>;
 };
 
 
@@ -3097,6 +3145,8 @@ export type Recipes = {
   /** An object relationship */
   category?: Maybe<Categories>;
   category_id?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   /** An array relationship */
   comments: Array<Comments>;
   /** An aggregate relationship */
@@ -3105,11 +3155,23 @@ export type Recipes = {
   created_at: Scalars['timestamptz']['output'];
   description: Scalars['String']['output'];
   difficulty: Scalars['String']['output'];
+  /** A computed field, executes function "recipe_featured_image_url" */
+  featured_image_url?: Maybe<Scalars['String']['output']>;
   id: Scalars['Int']['output'];
+  /** A computed field, executes function "recipe_is_bookmarked_by_me" */
+  is_bookmarked_by_me?: Maybe<Scalars['Boolean']['output']>;
+  /** A computed field, executes function "recipe_is_liked_by_me" */
+  is_liked_by_me?: Maybe<Scalars['Boolean']['output']>;
+  /** A computed field, executes function "recipe_is_unlocked" */
+  is_unlocked?: Maybe<Scalars['Boolean']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
   /** An array relationship */
   likes: Array<Likes>;
   /** An aggregate relationship */
   likes_aggregate: Likes_Aggregate;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes: Scalars['Int']['output'];
   price?: Maybe<Scalars['numeric']['output']>;
   /** An array relationship */
@@ -3323,8 +3385,14 @@ export type Recipes_Aggregate_Order_By = {
 export type Recipes_Avg_Fields = {
   calories?: Maybe<Scalars['Float']['output']>;
   category_id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Float']['output']>;
   id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Float']['output']>;
   price?: Maybe<Scalars['Float']['output']>;
   rating_average?: Maybe<Scalars['Float']['output']>;
@@ -3358,15 +3426,22 @@ export type Recipes_Bool_Exp = {
   calories?: InputMaybe<Int_Comparison_Exp>;
   category?: InputMaybe<Categories_Bool_Exp>;
   category_id?: InputMaybe<Int_Comparison_Exp>;
+  comment_count?: InputMaybe<Int_Comparison_Exp>;
   comments?: InputMaybe<Comments_Bool_Exp>;
   comments_aggregate?: InputMaybe<Comments_Aggregate_Bool_Exp>;
   cook_minutes?: InputMaybe<Int_Comparison_Exp>;
   created_at?: InputMaybe<Timestamptz_Comparison_Exp>;
   description?: InputMaybe<String_Comparison_Exp>;
   difficulty?: InputMaybe<String_Comparison_Exp>;
+  featured_image_url?: InputMaybe<String_Comparison_Exp>;
   id?: InputMaybe<Int_Comparison_Exp>;
+  is_bookmarked_by_me?: InputMaybe<Boolean_Comparison_Exp>;
+  is_liked_by_me?: InputMaybe<Boolean_Comparison_Exp>;
+  is_unlocked?: InputMaybe<Boolean_Comparison_Exp>;
+  like_count?: InputMaybe<Int_Comparison_Exp>;
   likes?: InputMaybe<Likes_Bool_Exp>;
   likes_aggregate?: InputMaybe<Likes_Aggregate_Bool_Exp>;
+  my_rating?: InputMaybe<Smallint_Comparison_Exp>;
   prep_minutes?: InputMaybe<Int_Comparison_Exp>;
   price?: InputMaybe<Numeric_Comparison_Exp>;
   purchases?: InputMaybe<Purchases_Bool_Exp>;
@@ -3424,11 +3499,19 @@ export type Recipes_Insert_Input = {
 export type Recipes_Max_Fields = {
   calories?: Maybe<Scalars['Int']['output']>;
   category_id?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Int']['output']>;
   created_at?: Maybe<Scalars['timestamptz']['output']>;
   description?: Maybe<Scalars['String']['output']>;
   difficulty?: Maybe<Scalars['String']['output']>;
+  /** A computed field, executes function "recipe_featured_image_url" */
+  featured_image_url?: Maybe<Scalars['String']['output']>;
   id?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Int']['output']>;
   price?: Maybe<Scalars['numeric']['output']>;
   rating_average?: Maybe<Scalars['numeric']['output']>;
@@ -3464,11 +3547,19 @@ export type Recipes_Max_Order_By = {
 export type Recipes_Min_Fields = {
   calories?: Maybe<Scalars['Int']['output']>;
   category_id?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Int']['output']>;
   created_at?: Maybe<Scalars['timestamptz']['output']>;
   description?: Maybe<Scalars['String']['output']>;
   difficulty?: Maybe<Scalars['String']['output']>;
+  /** A computed field, executes function "recipe_featured_image_url" */
+  featured_image_url?: Maybe<Scalars['String']['output']>;
   id?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Int']['output']>;
   price?: Maybe<Scalars['numeric']['output']>;
   rating_average?: Maybe<Scalars['numeric']['output']>;
@@ -3529,13 +3620,20 @@ export type Recipes_Order_By = {
   calories?: InputMaybe<Order_By>;
   category?: InputMaybe<Categories_Order_By>;
   category_id?: InputMaybe<Order_By>;
+  comment_count?: InputMaybe<Order_By>;
   comments_aggregate?: InputMaybe<Comments_Aggregate_Order_By>;
   cook_minutes?: InputMaybe<Order_By>;
   created_at?: InputMaybe<Order_By>;
   description?: InputMaybe<Order_By>;
   difficulty?: InputMaybe<Order_By>;
+  featured_image_url?: InputMaybe<Order_By>;
   id?: InputMaybe<Order_By>;
+  is_bookmarked_by_me?: InputMaybe<Order_By>;
+  is_liked_by_me?: InputMaybe<Order_By>;
+  is_unlocked?: InputMaybe<Order_By>;
+  like_count?: InputMaybe<Order_By>;
   likes_aggregate?: InputMaybe<Likes_Aggregate_Order_By>;
+  my_rating?: InputMaybe<Order_By>;
   prep_minutes?: InputMaybe<Order_By>;
   price?: InputMaybe<Order_By>;
   purchases_aggregate?: InputMaybe<Purchases_Aggregate_Order_By>;
@@ -3610,8 +3708,14 @@ export type Recipes_Set_Input = {
 export type Recipes_Stddev_Fields = {
   calories?: Maybe<Scalars['Float']['output']>;
   category_id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Float']['output']>;
   id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Float']['output']>;
   price?: Maybe<Scalars['Float']['output']>;
   rating_average?: Maybe<Scalars['Float']['output']>;
@@ -3638,8 +3742,14 @@ export type Recipes_Stddev_Order_By = {
 export type Recipes_Stddev_Pop_Fields = {
   calories?: Maybe<Scalars['Float']['output']>;
   category_id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Float']['output']>;
   id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Float']['output']>;
   price?: Maybe<Scalars['Float']['output']>;
   rating_average?: Maybe<Scalars['Float']['output']>;
@@ -3666,8 +3776,14 @@ export type Recipes_Stddev_Pop_Order_By = {
 export type Recipes_Stddev_Samp_Fields = {
   calories?: Maybe<Scalars['Float']['output']>;
   category_id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Float']['output']>;
   id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Float']['output']>;
   price?: Maybe<Scalars['Float']['output']>;
   rating_average?: Maybe<Scalars['Float']['output']>;
@@ -3722,8 +3838,14 @@ export type Recipes_Stream_Cursor_Value_Input = {
 export type Recipes_Sum_Fields = {
   calories?: Maybe<Scalars['Int']['output']>;
   category_id?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Int']['output']>;
   id?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Int']['output']>;
   price?: Maybe<Scalars['numeric']['output']>;
   rating_average?: Maybe<Scalars['numeric']['output']>;
@@ -3780,8 +3902,14 @@ export type Recipes_Updates = {
 export type Recipes_Var_Pop_Fields = {
   calories?: Maybe<Scalars['Float']['output']>;
   category_id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Float']['output']>;
   id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Float']['output']>;
   price?: Maybe<Scalars['Float']['output']>;
   rating_average?: Maybe<Scalars['Float']['output']>;
@@ -3808,8 +3936,14 @@ export type Recipes_Var_Pop_Order_By = {
 export type Recipes_Var_Samp_Fields = {
   calories?: Maybe<Scalars['Float']['output']>;
   category_id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Float']['output']>;
   id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Float']['output']>;
   price?: Maybe<Scalars['Float']['output']>;
   rating_average?: Maybe<Scalars['Float']['output']>;
@@ -3836,8 +3970,14 @@ export type Recipes_Var_Samp_Order_By = {
 export type Recipes_Variance_Fields = {
   calories?: Maybe<Scalars['Float']['output']>;
   category_id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_comment_count" */
+  comment_count?: Maybe<Scalars['Int']['output']>;
   cook_minutes?: Maybe<Scalars['Float']['output']>;
   id?: Maybe<Scalars['Float']['output']>;
+  /** A computed field, executes function "recipe_like_count" */
+  like_count?: Maybe<Scalars['Int']['output']>;
+  /** A computed field, executes function "recipe_my_rating" */
+  my_rating?: Maybe<Scalars['smallint']['output']>;
   prep_minutes?: Maybe<Scalars['Float']['output']>;
   price?: Maybe<Scalars['Float']['output']>;
   rating_average?: Maybe<Scalars['Float']['output']>;
@@ -3858,6 +3998,14 @@ export type Recipes_Variance_Order_By = {
   rating_count?: InputMaybe<Order_By>;
   servings?: InputMaybe<Order_By>;
   total_minutes?: InputMaybe<Order_By>;
+};
+
+export type Related_Recipes_Args = {
+  for_recipe?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type Search_Recipes_Args = {
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 /** Boolean expression to compare columns of type "smallint". All fields are combined with logical 'AND'. */
@@ -3952,6 +4100,14 @@ export type Subscription_Root = {
   recipes_by_pk?: Maybe<Recipes>;
   /** fetch data from the table in a streaming manner: "recipes" */
   recipes_stream: Array<Recipes>;
+  /** execute function "related_recipes" which returns "recipes" */
+  related_recipes: Array<Recipes>;
+  /** execute function "related_recipes" and query aggregates on result of table type "recipes" */
+  related_recipes_aggregate: Recipes_Aggregate;
+  /** execute function "search_recipes" which returns "recipes" */
+  search_recipes: Array<Recipes>;
+  /** execute function "search_recipes" and query aggregates on result of table type "recipes" */
+  search_recipes_aggregate: Recipes_Aggregate;
   /** fetch data from the table: "users" */
   users: Array<Users>;
   /** fetch aggregated fields from the table: "users" */
@@ -4252,6 +4408,46 @@ export type Subscription_RootRecipes_StreamArgs = {
 };
 
 
+export type Subscription_RootRelated_RecipesArgs = {
+  args: Related_Recipes_Args;
+  distinct_on?: InputMaybe<Array<Recipes_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Recipes_Order_By>>;
+  where?: InputMaybe<Recipes_Bool_Exp>;
+};
+
+
+export type Subscription_RootRelated_Recipes_AggregateArgs = {
+  args: Related_Recipes_Args;
+  distinct_on?: InputMaybe<Array<Recipes_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Recipes_Order_By>>;
+  where?: InputMaybe<Recipes_Bool_Exp>;
+};
+
+
+export type Subscription_RootSearch_RecipesArgs = {
+  args: Search_Recipes_Args;
+  distinct_on?: InputMaybe<Array<Recipes_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Recipes_Order_By>>;
+  where?: InputMaybe<Recipes_Bool_Exp>;
+};
+
+
+export type Subscription_RootSearch_Recipes_AggregateArgs = {
+  args: Search_Recipes_Args;
+  distinct_on?: InputMaybe<Array<Recipes_Select_Column>>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  order_by?: InputMaybe<Array<Recipes_Order_By>>;
+  where?: InputMaybe<Recipes_Bool_Exp>;
+};
+
+
 export type Subscription_RootUsersArgs = {
   distinct_on?: InputMaybe<Array<Users_Select_Column>>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -4299,6 +4495,8 @@ export type Users = {
   created_at: Scalars['timestamptz']['output'];
   id: Scalars['uuid']['output'];
   name: Scalars['String']['output'];
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
   /** An array relationship */
   recipes: Array<Recipes>;
   /** An aggregate relationship */
@@ -4333,9 +4531,17 @@ export type Users_Aggregate = {
 
 /** aggregate fields of "users" */
 export type Users_Aggregate_Fields = {
+  avg?: Maybe<Users_Avg_Fields>;
   count: Scalars['Int']['output'];
   max?: Maybe<Users_Max_Fields>;
   min?: Maybe<Users_Min_Fields>;
+  stddev?: Maybe<Users_Stddev_Fields>;
+  stddev_pop?: Maybe<Users_Stddev_Pop_Fields>;
+  stddev_samp?: Maybe<Users_Stddev_Samp_Fields>;
+  sum?: Maybe<Users_Sum_Fields>;
+  var_pop?: Maybe<Users_Var_Pop_Fields>;
+  var_samp?: Maybe<Users_Var_Samp_Fields>;
+  variance?: Maybe<Users_Variance_Fields>;
 };
 
 
@@ -4343,6 +4549,12 @@ export type Users_Aggregate_Fields = {
 export type Users_Aggregate_FieldsCountArgs = {
   columns?: InputMaybe<Array<Users_Select_Column>>;
   distinct?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+/** aggregate avg on columns */
+export type Users_Avg_Fields = {
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
 };
 
 /** Boolean expression to filter rows from the table "users". All fields are combined with a logical 'AND'. */
@@ -4353,6 +4565,7 @@ export type Users_Bool_Exp = {
   created_at?: InputMaybe<Timestamptz_Comparison_Exp>;
   id?: InputMaybe<Uuid_Comparison_Exp>;
   name?: InputMaybe<String_Comparison_Exp>;
+  recipe_count?: InputMaybe<Int_Comparison_Exp>;
   recipes?: InputMaybe<Recipes_Bool_Exp>;
   recipes_aggregate?: InputMaybe<Recipes_Aggregate_Bool_Exp>;
 };
@@ -4362,6 +4575,8 @@ export type Users_Max_Fields = {
   created_at?: Maybe<Scalars['timestamptz']['output']>;
   id?: Maybe<Scalars['uuid']['output']>;
   name?: Maybe<Scalars['String']['output']>;
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
 };
 
 /** aggregate min on columns */
@@ -4369,6 +4584,8 @@ export type Users_Min_Fields = {
   created_at?: Maybe<Scalars['timestamptz']['output']>;
   id?: Maybe<Scalars['uuid']['output']>;
   name?: Maybe<Scalars['String']['output']>;
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
 };
 
 /** Ordering options when selecting data from "users". */
@@ -4376,6 +4593,7 @@ export type Users_Order_By = {
   created_at?: InputMaybe<Order_By>;
   id?: InputMaybe<Order_By>;
   name?: InputMaybe<Order_By>;
+  recipe_count?: InputMaybe<Order_By>;
   recipes_aggregate?: InputMaybe<Recipes_Aggregate_Order_By>;
 };
 
@@ -4387,6 +4605,24 @@ export type Users_Select_Column =
   | 'id'
   /** column name */
   | 'name';
+
+/** aggregate stddev on columns */
+export type Users_Stddev_Fields = {
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
+};
+
+/** aggregate stddev_pop on columns */
+export type Users_Stddev_Pop_Fields = {
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
+};
+
+/** aggregate stddev_samp on columns */
+export type Users_Stddev_Samp_Fields = {
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
+};
 
 /** Streaming cursor of the table "users" */
 export type Users_Stream_Cursor_Input = {
@@ -4401,6 +4637,30 @@ export type Users_Stream_Cursor_Value_Input = {
   created_at?: InputMaybe<Scalars['timestamptz']['input']>;
   id?: InputMaybe<Scalars['uuid']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** aggregate sum on columns */
+export type Users_Sum_Fields = {
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
+};
+
+/** aggregate var_pop on columns */
+export type Users_Var_Pop_Fields = {
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
+};
+
+/** aggregate var_samp on columns */
+export type Users_Var_Samp_Fields = {
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
+};
+
+/** aggregate variance on columns */
+export type Users_Variance_Fields = {
+  /** A computed field, executes function "user_recipe_count" */
+  recipe_count?: Maybe<Scalars['Int']['output']>;
 };
 
 /** Boolean expression to compare columns of type "uuid". All fields are combined with logical 'AND'. */
