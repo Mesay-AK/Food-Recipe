@@ -559,3 +559,339 @@ func TestPermissions_SocialFeatures(t *testing.T) {
 	}
 	_ = fmt.Sprint
 }
+
+// =====================================================================================
+// Part 3: triggers, functions and computed fields (hasura/migrations 6 and 7)
+// =====================================================================================
+
+// obj runs a query and returns the object under `field`.
+func obj(t *testing.T, token, query string, vars map[string]any, field string) map[string]any {
+	t.Helper()
+	res := gql(t, token, query, vars).ok(t)
+	var m map[string]any
+	if err := json.Unmarshal(res.Data[field], &m); err != nil {
+		t.Fatalf("%s: %v (%s)", field, err, res.Data[field])
+	}
+	return m
+}
+
+// titles returns the "title" of every row under `field`, in order.
+func titles(t *testing.T, res gqlResult, field string) []string {
+	t.Helper()
+	var rows []struct{ Title string }
+	if err := json.Unmarshal(res.Data[field], &rows); err != nil {
+		t.Fatalf("%s: %v", field, err)
+	}
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.Title
+	}
+	return out
+}
+
+func indexOf(list []string, want string) int {
+	for i, v := range list {
+		if v == want {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestTriggers_RatingsKeepTheRecipeAverageInStep(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	bob := newPerson(t, db, tokens, "Bob")
+	carol := newPerson(t, db, tokens, "Carol")
+	r := newRecipe(t, db, chef, "Rated Dish", "")
+	vars := map[string]any{"id": r.ID}
+
+	state := func() (avg any, count float64) {
+		m := obj(t, "", `query($id:Int!){ recipes_by_pk(id:$id){ rating_average rating_count } }`, vars, "recipes_by_pk")
+		return m["rating_average"], m["rating_count"].(float64)
+	}
+	if avg, n := state(); avg != nil || n != 0 {
+		t.Fatalf("a new recipe has no rating: %v %v", avg, n)
+	}
+
+	rate := func(p person, stars int) {
+		gql(t, p.token, `mutation($id:Int!,$s:smallint!){ insert_ratings_one(object:{recipe_id:$id,rating:$s},on_conflict:{constraint:ratings_pkey,update_columns:[rating]}){rating} }`,
+			map[string]any{"id": r.ID, "s": stars}).ok(t)
+	}
+	rate(bob, 5)
+	rate(carol, 2)
+	if avg, n := state(); avg != 3.5 || n != 2 {
+		t.Fatalf("5 and 2 should average 3.5 over 2 ratings, got %v over %v", avg, n)
+	}
+	rate(bob, 4) // changing a rating changes the average
+	if avg, n := state(); avg != 3.0 || n != 2 {
+		t.Fatalf("after bob changes 5->4: %v over %v", avg, n)
+	}
+	gql(t, carol.token, `mutation($id:Int!){ delete_ratings(where:{recipe_id:{_eq:$id}}){affected_rows} }`, vars).ok(t)
+	if avg, n := state(); avg != 4.0 || n != 1 {
+		t.Fatalf("after carol removes hers: %v over %v", avg, n)
+	}
+	gql(t, bob.token, `mutation($id:Int!){ delete_ratings(where:{recipe_id:{_eq:$id}}){affected_rows} }`, vars).ok(t)
+	if avg, n := state(); avg != nil || n != 0 {
+		t.Fatalf("with no ratings the average is empty again: %v %v", avg, n)
+	}
+
+	// A rating is not an edit of the recipe: updated_at must not move.
+	before := obj(t, "admin", `query($id:Int!){ recipes_by_pk(id:$id){ updated_at } }`, vars, "recipes_by_pk")["updated_at"]
+	rate(bob, 3)
+	after := obj(t, "admin", `query($id:Int!){ recipes_by_pk(id:$id){ updated_at } }`, vars, "recipes_by_pk")["updated_at"]
+	if before != after {
+		t.Fatalf("rating moved updated_at: %v -> %v", before, after)
+	}
+	// Clients cannot write the derived columns themselves (checked in the permission tests); the
+	// database also keeps them honest when an admin edits a rating directly.
+	gql(t, "admin", `mutation($id:Int!){ update_ratings(where:{recipe_id:{_eq:$id}},_set:{rating:1}){affected_rows} }`, vars).ok(t)
+	if avg, _ := state(); avg != 1.0 {
+		t.Fatalf("admin edit not reflected: %v", avg)
+	}
+}
+
+func TestTriggers_UpdatedAtMovesOnRealEditsOnly(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	r := newRecipe(t, db, chef, "Edited Dish", "")
+	vars := map[string]any{"id": r.ID}
+	read := func() (created, updated string) {
+		m := obj(t, "admin", `query($id:Int!){ recipes_by_pk(id:$id){ created_at updated_at } }`, vars, "recipes_by_pk")
+		return m["created_at"].(string), m["updated_at"].(string)
+	}
+	created, updated := read()
+	if created != updated {
+		t.Fatalf("a new row starts with updated_at = created_at: %s %s", created, updated)
+	}
+	gql(t, chef.token, `mutation($id:Int!){ update_recipes_by_pk(pk_columns:{id:$id},_set:{title:"Edited Dish v2"}){id} }`, vars).ok(t)
+	if _, after := read(); after <= updated {
+		t.Fatalf("editing the title must move updated_at: %s -> %s", updated, after)
+	}
+}
+
+func TestTriggers_ExactlyOneFeaturedPhoto(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	r := newRecipe(t, db, chef, "Photo Dish", "") // two photos, first featured
+	vars := map[string]any{"id": r.ID}
+
+	featured := func() []int {
+		res := gql(t, "admin", `query($id:Int!){ recipe_images(where:{recipe_id:{_eq:$id},is_featured:{_eq:true}}){ id } }`, vars).ok(t)
+		var rows []struct{ ID int }
+		json.Unmarshal(res.Data["recipe_images"], &rows)
+		ids := make([]int, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		return ids
+	}
+	if got := featured(); len(got) != 1 || got[0] != r.Images[0].ID {
+		t.Fatalf("initial cover: %v", got)
+	}
+
+	// Featuring another photo un-features the old cover, with no second statement needed.
+	gql(t, "admin", `mutation($i:Int!){ update_recipe_images_by_pk(pk_columns:{id:$i},_set:{is_featured:true}){id} }`, map[string]any{"i": r.Images[1].ID}).ok(t)
+	if got := featured(); len(got) != 1 || got[0] != r.Images[1].ID {
+		t.Fatalf("after switching the cover: %v", got)
+	}
+
+	// Un-featuring the only cover is undone: a recipe with photos always has a cover.
+	gql(t, "admin", `mutation($i:Int!){ update_recipe_images_by_pk(pk_columns:{id:$i},_set:{is_featured:false}){id} }`, map[string]any{"i": r.Images[1].ID}).ok(t)
+	if got := featured(); len(got) != 1 {
+		t.Fatalf("a recipe must keep a cover: %v", got)
+	}
+
+	// Deleting the cover promotes the remaining photo.
+	cover := featured()[0]
+	gql(t, "admin", `mutation($i:Int!){ delete_recipe_images_by_pk(id:$i){ id } }`, map[string]any{"i": cover}).ok(t)
+	if got := featured(); len(got) != 1 || got[0] == cover {
+		t.Fatalf("after deleting the cover: %v", got)
+	}
+
+	// The first photo of a recipe becomes its cover even if nobody said so.
+	bare := gql(t, "admin", `mutation($u:uuid!){ insert_recipes_one(object:{user_id:$u,title:"Bare",recipe_images:{data:[
+		{image_url:"https://res.cloudinary.com/demo/image/upload/v1/x.jpg"},
+		{image_url:"https://res.cloudinary.com/demo/image/upload/v1/y.jpg"}]}}){ id recipe_images(order_by:{id:asc}){ id is_featured } } }`,
+		map[string]any{"u": chef.user.ID}).ok(t)
+	var out struct {
+		Images []struct {
+			Featured bool `json:"is_featured"`
+		} `json:"recipe_images"`
+	}
+	json.Unmarshal(bare.Data["insert_recipes_one"], &out)
+	if len(out.Images) != 2 || !out.Images[0].Featured || out.Images[1].Featured {
+		t.Fatalf("the first photo should become the cover: %+v", out.Images)
+	}
+}
+
+func TestFunctions_SearchRecipes(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	buyer := newPerson(t, db, tokens, "Buyer")
+	stranger := newPerson(t, db, tokens, "Stranger")
+
+	free := newRecipe(t, db, chef, "Quokka Stew", "")
+	gql(t, "admin", `mutation($id:Int!){ update_recipes_by_pk(pk_columns:{id:$id},_set:{description:"A hearty winter pot"}){id} update_recipe_ingredients(where:{recipe_id:{_eq:$id}},_set:{name:"Zanzibar spice"}){affected_rows} }`, map[string]any{"id": free.ID}).ok(t)
+	premium := newRecipe(t, db, chef, "Velvet Curry", "150")
+	gql(t, "admin", `mutation($id:Int!){ update_recipe_ingredients(where:{recipe_id:{_eq:$id}},_set:{name:"Saffron threads"}){affected_rows} }`, map[string]any{"id": premium.ID}).ok(t)
+
+	search := func(token, term string) []string {
+		res := gql(t, token, `query($s:String!){ search_recipes(args:{search:$s}){ id title } }`, map[string]any{"s": term}).ok(t)
+		return titles(t, res, "search_recipes")
+	}
+	has := func(list []string, title string) bool { return indexOf(list, title) >= 0 }
+
+	if !has(search("", "quokka"), "Quokka Stew") || !has(search("", "QUOKKA"), "Quokka Stew") {
+		t.Fatal("title search must work for anonymous visitors, case-insensitively")
+	}
+	if !has(search("", "winter pot"), "Quokka Stew") {
+		t.Fatal("description search")
+	}
+	if !has(search("", "zanzibar"), "Quokka Stew") {
+		t.Fatal("ingredient search on a free recipe")
+	}
+	// Similar-sounding titles (trigram similarity) still match.
+	if !has(search("", "Quokka Stw"), "Quokka Stew") {
+		t.Fatal("near-miss titles should match")
+	}
+	if got := search("", "   "); len(got) != 0 {
+		t.Fatalf("a blank search returns nothing: %v", got)
+	}
+	// LIKE wildcards are literal characters, not patterns.
+	if got := search("", "%"); len(got) != 0 {
+		t.Fatalf("%% must not match everything: %v", got)
+	}
+	if got := search("", "_"); len(got) != 0 {
+		t.Fatalf("_ must not match everything: %v", got)
+	}
+
+	// The premium recipe is findable by title, but its INGREDIENTS are not searchable by people
+	// who cannot read them (otherwise searching would leak what the paywall hides).
+	if !has(search("", "velvet"), "Velvet Curry") {
+		t.Fatal("premium titles are public")
+	}
+	for who, tok := range map[string]string{"anonymous": "", "stranger": stranger.token} {
+		if has(search(tok, "saffron"), "Velvet Curry") {
+			t.Fatalf("%s found a premium recipe by its hidden ingredient", who)
+		}
+	}
+	if !has(search(chef.token, "saffron"), "Velvet Curry") {
+		t.Fatal("the owner can search their own ingredients")
+	}
+	ref := "bp-search-" + strings.ToLower(buyer.user.ID[:8])
+	if err := db.InsertPendingPurchase(bg, domain.Purchase{UserID: buyer.user.ID, RecipeID: premium.ID, Amount: "150.00", TxRef: ref}); err != nil {
+		t.Fatal(err)
+	}
+	if has(search(buyer.token, "saffron"), "Velvet Curry") {
+		t.Fatal("a pending purchase must not unlock ingredient search")
+	}
+	if _, err := db.SetPendingPurchaseStatus(bg, ref, domain.PurchaseSuccess); err != nil {
+		t.Fatal(err)
+	}
+	if !has(search(buyer.token, "saffron"), "Velvet Curry") {
+		t.Fatal("a buyer can search the recipe they own")
+	}
+}
+
+func TestFunctions_RelatedRecipes(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	mk := func(title string, category int, tags ...string) int {
+		tagRows := ""
+		for _, tg := range tags {
+			tagRows += fmt.Sprintf(`{tag:"%s"},`, tg)
+		}
+		res := gql(t, "admin", fmt.Sprintf(`mutation($u:uuid!){ insert_recipes_one(object:{user_id:$u,title:"%s",category_id:%d,recipe_tags:{data:[%s]}}){id} }`, title, category, tagRows),
+			map[string]any{"u": chef.user.ID}).ok(t)
+		var r struct{ ID int }
+		json.Unmarshal(res.Data["insert_recipes_one"], &r)
+		return r.ID
+	}
+	// Category 10 is not used by any other test, so these are the only recipes in it.
+	a := mk("Rel A", 10, "vegan", "spicy")
+	mk("Rel B same category", 10, "vegan")
+	mk("Rel C two tags", 9, "vegan", "spicy")
+	mk("Rel D nothing", 9)
+
+	res := gql(t, "", `query($id:Int!){ related_recipes(args:{for_recipe:$id}, limit: 50){ id title } }`, map[string]any{"id": a}).ok(t)
+	got := titles(t, res, "related_recipes")
+	if indexOf(got, "Rel A") >= 0 {
+		t.Fatalf("a recipe is not related to itself: %v", got)
+	}
+	b, c, d := indexOf(got, "Rel B same category"), indexOf(got, "Rel C two tags"), indexOf(got, "Rel D nothing")
+	if b < 0 || c < 0 || d < 0 || !(b < c && c < d) {
+		t.Fatalf("order should be same category, then shared tags, then the rest: %v", got)
+	}
+}
+
+func TestComputedFields(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	bob := newPerson(t, db, tokens, "Bob")
+	buyer := newPerson(t, db, tokens, "Buyer")
+	stranger := newPerson(t, db, tokens, "Stranger")
+	r := newRecipe(t, db, chef, "Computed Dish", "")
+	premium := newRecipe(t, db, chef, "Computed Premium", "150")
+
+	vars := map[string]any{"id": r.ID}
+	gql(t, bob.token, `mutation($id:Int!){ insert_likes_one(object:{recipe_id:$id}){recipe_id} insert_bookmarks_one(object:{recipe_id:$id}){recipe_id}
+		a: insert_comments_one(object:{recipe_id:$id,body:"one"}){id} b: insert_comments_one(object:{recipe_id:$id,body:"two"}){id} insert_ratings_one(object:{recipe_id:$id,rating:5}){rating} }`, vars).ok(t)
+
+	const q = `query($id:Int!){ recipes_by_pk(id:$id){ like_count comment_count featured_image_url is_liked_by_me is_bookmarked_by_me my_rating is_unlocked } }`
+	field := func(token string, id int) map[string]any {
+		return obj(t, token, q, map[string]any{"id": id}, "recipes_by_pk")
+	}
+
+	pub := field("", r.ID)
+	if pub["like_count"] != 1.0 || pub["comment_count"] != 2.0 {
+		t.Fatalf("public counts: %v", pub)
+	}
+	if pub["featured_image_url"] != "https://res.cloudinary.com/demo/image/upload/v1/a.jpg" {
+		t.Fatalf("thumbnail should be the cover photo: %v", pub["featured_image_url"])
+	}
+	if pub["is_liked_by_me"] != false || pub["is_bookmarked_by_me"] != false || pub["my_rating"] != nil {
+		t.Fatalf("an anonymous visitor has no likes, bookmarks or ratings: %v", pub)
+	}
+	mine := field(bob.token, r.ID)
+	if mine["is_liked_by_me"] != true || mine["is_bookmarked_by_me"] != true || mine["my_rating"] != 5.0 {
+		t.Fatalf("bob's own state: %v", mine)
+	}
+	other := field(stranger.token, r.ID)
+	if other["is_liked_by_me"] != false || other["is_bookmarked_by_me"] != false || other["my_rating"] != nil {
+		t.Fatalf("one person's likes and ratings must not show up for another: %v", other)
+	}
+
+	// is_unlocked mirrors the content permissions: the UI can show a paywall from it.
+	if field("", r.ID)["is_unlocked"] != true {
+		t.Fatal("free recipes are unlocked for everyone")
+	}
+	unlocked := func(token string) any { return field(token, premium.ID)["is_unlocked"] }
+	if unlocked("") != false || unlocked(stranger.token) != false {
+		t.Fatal("a premium recipe is locked for visitors and non-buyers")
+	}
+	if unlocked(chef.token) != true {
+		t.Fatal("a premium recipe is unlocked for its owner")
+	}
+	ref := "bp-cf-" + strings.ToLower(buyer.user.ID[:8])
+	if err := db.InsertPendingPurchase(bg, domain.Purchase{UserID: buyer.user.ID, RecipeID: premium.ID, Amount: "150.00", TxRef: ref}); err != nil {
+		t.Fatal(err)
+	}
+	if unlocked(buyer.token) != false {
+		t.Fatal("a pending purchase must not unlock")
+	}
+	if _, err := db.SetPendingPurchaseStatus(bg, ref, domain.PurchaseSuccess); err != nil {
+		t.Fatal(err)
+	}
+	if unlocked(buyer.token) != true || unlocked(stranger.token) != false {
+		t.Fatal("a paid purchase unlocks it for the buyer only")
+	}
+
+	// Public profile: how many recipes a creator has published.
+	profile := obj(t, "", `query($id:uuid!){ users_by_pk(id:$id){ name recipe_count } }`, map[string]any{"id": chef.user.ID}, "users_by_pk")
+	if profile["recipe_count"] != 2.0 {
+		t.Fatalf("creator recipe_count: %v", profile)
+	}
+	// ...and the computed fields do not widen what is exposed: still no email or password.
+	gql(t, "", `query($id:uuid!){ users_by_pk(id:$id){ email } }`, map[string]any{"id": chef.user.ID}).denied(t, "reading an email")
+}

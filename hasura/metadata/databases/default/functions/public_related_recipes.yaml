@@ -1,0 +1,5 @@
+function:
+  name: related_recipes
+  schema: public
+configuration:
+  exposed_as: query

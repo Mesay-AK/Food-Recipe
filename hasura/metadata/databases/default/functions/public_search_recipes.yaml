@@ -1,0 +1,6 @@
+function:
+  name: search_recipes
+  schema: public
+configuration:
+  exposed_as: query
+  session_argument: hasura_session

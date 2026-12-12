@@ -72,6 +72,46 @@ array_relationships:
         table:
           name: purchases
           schema: public
+computed_fields:
+  - name: like_count
+    definition:
+      function:
+        name: recipe_like_count
+        schema: public
+  - name: comment_count
+    definition:
+      function:
+        name: recipe_comment_count
+        schema: public
+  - name: featured_image_url
+    definition:
+      function:
+        name: recipe_featured_image_url
+        schema: public
+  - name: is_liked_by_me
+    definition:
+      function:
+        name: recipe_is_liked_by_me
+        schema: public
+      session_argument: hasura_session
+  - name: is_bookmarked_by_me
+    definition:
+      function:
+        name: recipe_is_bookmarked_by_me
+        schema: public
+      session_argument: hasura_session
+  - name: my_rating
+    definition:
+      function:
+        name: recipe_my_rating
+        schema: public
+      session_argument: hasura_session
+  - name: is_unlocked
+    definition:
+      function:
+        name: recipe_is_unlocked
+        schema: public
+      session_argument: hasura_session
 select_permissions:
   - role: anonymous
     permission:
@@ -92,6 +132,14 @@ select_permissions:
         - rating_count
         - created_at
         - updated_at
+      computed_fields:
+        - like_count
+        - comment_count
+        - featured_image_url
+        - is_liked_by_me
+        - is_bookmarked_by_me
+        - my_rating
+        - is_unlocked
       filter: {}
       allow_aggregations: true
   - role: user
@@ -113,6 +161,14 @@ select_permissions:
         - rating_count
         - created_at
         - updated_at
+      computed_fields:
+        - like_count
+        - comment_count
+        - featured_image_url
+        - is_liked_by_me
+        - is_bookmarked_by_me
+        - my_rating
+        - is_unlocked
       filter: {}
       allow_aggregations: true
 insert_permissions:

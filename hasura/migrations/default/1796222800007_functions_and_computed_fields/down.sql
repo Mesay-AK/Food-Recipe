@@ -1,0 +1,11 @@
+drop function if exists public.related_recipes(integer);
+drop function if exists public.search_recipes(text, json);
+drop function if exists public.user_recipe_count(public.users);
+drop function if exists public.recipe_is_unlocked(public.recipes, json);
+drop function if exists public.recipe_my_rating(public.recipes, json);
+drop function if exists public.recipe_is_bookmarked_by_me(public.recipes, json);
+drop function if exists public.recipe_is_liked_by_me(public.recipes, json);
+drop function if exists public.recipe_featured_image_url(public.recipes);
+drop function if exists public.recipe_comment_count(public.recipes);
+drop function if exists public.recipe_like_count(public.recipes);
+drop function if exists public.session_user_id(json);

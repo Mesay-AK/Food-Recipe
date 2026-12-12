@@ -32,4 +32,4 @@ cd backend
 HASURA_TEST_ENDPOINT=http://localhost:8080/v1/graphql \
 HASURA_TEST_ADMIN_SECRET="$ADMIN" \
 HASURA_TEST_JWT_SECRET="$JWT" \
-  go test -tags integration -count=1 -v -run 'Adapter|Permissions' ./internal/infrastructure/hasura/
+  go test -tags integration -count=1 -v -run 'Adapter|Permissions|Triggers|Functions|ComputedFields' ./internal/infrastructure/hasura/

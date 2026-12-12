@@ -1,0 +1,10 @@
+drop trigger if exists recipe_images_single_featured on public.recipe_images;
+drop function if exists public.recipe_images_single_featured();
+drop trigger if exists ratings_refresh_recipe on public.ratings;
+drop function if exists public.ratings_refresh_recipe();
+drop function if exists public.refresh_recipe_rating(integer);
+drop trigger if exists ratings_set_updated_at on public.ratings;
+drop trigger if exists comments_set_updated_at on public.comments;
+drop trigger if exists recipes_set_updated_at on public.recipes;
+drop function if exists public.recipes_set_updated_at();
+drop function if exists public.set_updated_at();
