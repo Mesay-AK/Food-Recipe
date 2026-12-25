@@ -1,3 +1,4 @@
+import type { Category, Creator } from '@/domain/catalogue'
 import { buildDiscovery, type Discovery } from '@/domain/discovery'
 import { emptyFilter, isEmptyFilter, type RecipeFilter } from '@/domain/filters'
 import type { Recipe, RecipeSummary } from '@/domain/recipe'
@@ -5,6 +6,7 @@ import type { RecipeRepository } from './ports'
 
 const DISCOVERY_LIMIT = 24
 const SEARCH_LIMIT = 6
+const PAGE_LIMIT = 48
 
 /** The use cases of the recipe catalogue. Views reach them through composables. */
 export class RecipeService {
@@ -28,7 +30,7 @@ export class RecipeService {
   async search(query: string): Promise<RecipeSummary[]> {
     const q = query.trim()
     if (q.length < 2) return []
-    return this.repo.list({ query: q, tags: [], maxMinutes: null }, { limit: SEARCH_LIMIT })
+    return this.repo.list({ ...emptyFilter(), query: q }, { limit: SEARCH_LIMIT })
   }
 
   getRecipe(id: string): Promise<Recipe | null> {
@@ -47,6 +49,29 @@ export class RecipeService {
 
   purchased(): Promise<RecipeSummary[]> {
     return this.repo.listPurchased()
+  }
+
+  categories(): Promise<Category[]> {
+    return this.repo.listCategories()
+  }
+
+  /** A category with its recipes, or null when the slug is unknown. */
+  async category(slug: string): Promise<{ category: Category; recipes: RecipeSummary[] } | null> {
+    const category = await this.repo.getCategory(slug)
+    if (!category) return null
+    return { category, recipes: await this.repo.list({ ...emptyFilter(), categorySlug: slug }, { limit: PAGE_LIMIT }) }
+  }
+
+  /** An author with their recipes, or null when there is no such author. */
+  async creator(id: string): Promise<{ creator: Creator; recipes: RecipeSummary[] } | null> {
+    const creator = await this.repo.getCreator(id)
+    if (!creator) return null
+    return { creator, recipes: await this.repo.list({ ...emptyFilter(), ownerId: id }, { limit: PAGE_LIMIT }) }
+  }
+
+  /** Browse-page results for any combination of filters. */
+  filtered(filter: RecipeFilter): Promise<RecipeSummary[]> {
+    return this.repo.list(filter, { limit: PAGE_LIMIT })
   }
 
   hasPurchased(recipeId: string): Promise<boolean> {

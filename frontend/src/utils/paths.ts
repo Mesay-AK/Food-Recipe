@@ -5,6 +5,8 @@ export const paths = {
   browse: '/recipes',
   recipe: (id: string | number) => `/recipes/${id}`,
   manage: (id: string | number) => `/recipes/${id}/manage`,
+  category: (slug: string) => `/categories/${slug}`,
+  creator: (id: string) => `/creators/${id}`,
   submit: '/submit',
   library: '/library',
   paymentReturn: '/payment/return',

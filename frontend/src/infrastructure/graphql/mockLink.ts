@@ -1,5 +1,5 @@
 import { ApolloLink, Observable } from '@apollo/client/core'
-import { MOCK_RECIPES, type RecipeRow } from '@/infrastructure/mock/recipes'
+import { MOCK_AUTHORS, MOCK_CATEGORIES, MOCK_RECIPES, type RecipeRow } from '@/infrastructure/mock/recipes'
 
 // An Apollo link that answers queries from the sample data instead of the network, so the UI
 // runs before Hasura has any recipes. It understands exactly the subset of Hasura's
@@ -41,6 +41,10 @@ export function matchesWhere(row: RecipeRow, where: Json | null | undefined): bo
         return (cond as Json[]).some((w) => matchesWhere(row, w))
       case 'recipe_tags':
         return row.recipe_tags.some((t) => compare(t.tag, (cond as { tag: Comparison }).tag))
+      case 'recipe_ingredients':
+        return row.recipe_ingredients.some((i) => compare(i.name, (cond as { name: Comparison }).name))
+      case 'category':
+        return !!row.category && compare(row.category.slug, (cond as { slug: Comparison }).slug)
       case 'id':
       case 'user_id':
       case 'title':
@@ -55,6 +59,11 @@ export function matchesWhere(row: RecipeRow, where: Json | null | undefined): bo
 const byRating = (a: RecipeRow, b: RecipeRow) =>
   (Number(b.rating_average) || 0) - (Number(a.rating_average) || 0) || b.rating_count - a.rating_count
 
+const withCount = (c: (typeof MOCK_CATEGORIES)[number]) => ({
+  ...c,
+  recipes_aggregate: { aggregate: { count: MOCK_RECIPES.filter((r) => r.category?.id === c.id).length } },
+})
+
 const handlers: Record<string, (variables: Json) => Json> = {
   RecipeList: (v) => ({
     recipes: MOCK_RECIPES.filter((r) => matchesWhere(r, v.where as Json))
@@ -66,6 +75,12 @@ const handlers: Record<string, (variables: Json) => Json> = {
   MyRecipes: (v) => ({ recipes: MOCK_RECIPES.filter((r) => r.user_id === v.userId) }),
   MyPurchases: () => ({ purchases: [] }),
   HasPurchased: () => ({ purchases: [] }),
+  Categories: () => ({ categories: MOCK_CATEGORIES.map(withCount) }),
+  CategoryBySlug: (v) => ({ categories: MOCK_CATEGORIES.filter((c) => c.slug === v.slug).map(withCount) }),
+  CreatorById: (v) => {
+    const author = MOCK_AUTHORS.find((a) => a.id === v.id)
+    return { users_by_pk: author ? { ...author, recipe_count: MOCK_RECIPES.filter((r) => r.user_id === author.id).length } : null }
+  },
   RecipeById: (v) => ({ recipes_by_pk: MOCK_RECIPES.find((r) => r.id === v.id) ?? null }),
 }
 
@@ -80,6 +95,12 @@ const TYPE_OF_FIELD: Record<string, string> = {
   recipe_ingredients: 'recipe_ingredients',
   recipe_steps: 'recipe_steps',
   purchases: 'purchases',
+  categories: 'categories',
+  category: 'categories',
+  author: 'users',
+  users_by_pk: 'users',
+  recipes_aggregate: 'recipes_aggregate',
+  aggregate: 'recipes_aggregate_fields',
 }
 
 export function withTypenames(value: unknown, type?: string): unknown {

@@ -4,7 +4,7 @@ import type { Recipe } from '@/domain/recipe'
 import { useRecipeScaler } from '~/composables/useRecipeScaler'
 
 const recipe: Recipe = {
-  id: '1', ownerId: 'u1', images: [], title: 'T', description: '', imageUrl: '', prepMinutes: 0, cookMinutes: 0, totalMinutes: 0, servings: 4,
+  id: '1', ownerId: 'u1', authorName: 'Abebe', category: null, images: [], title: 'T', description: '', imageUrl: '', prepMinutes: 0, cookMinutes: 0, totalMinutes: 0, servings: 4,
   calories: null, difficulty: 'easy', rating: null, ratingCount: 0, tags: [], price: null, steps: [],
   ingredients: [
     { id: 'a', name: 'Flour', quantity: 2, unit: 'cups', note: null },

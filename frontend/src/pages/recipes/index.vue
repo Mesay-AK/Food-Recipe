@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrowseFilters from '@/components/recipe/BrowseFilters.vue'
 import FilterPills from '@/components/recipe/FilterPills.vue'
 import EmptyState from '@/components/shared/EmptyState.vue'
 import ErrorState from '@/components/shared/ErrorState.vue'
@@ -9,7 +10,9 @@ import Button from '@/components/ui/button/Button.vue'
 
 useSeoMeta({ title: 'Browse recipes', description: 'Search and filter recipes from home cooks: vegan, spicy, quick meals and more.' })
 
-const { data, error, loading, selected, toggle, clear, reload, isFiltered } = useDiscovery()
+const { data, error, loading, selected, time, ingredient, category, toggle, clear, reload, isFiltered } = useDiscovery()
+const { recipes } = useContainer()
+const categories = useQueryState('browse-categories', () => recipes.categories())
 const showBento = computed(() => !!data.value?.recipeOfTheDay)
 const empty = computed(() => !loading.value && !error.value && data.value && !showBento.value && data.value.rest.length === 0)
 
@@ -23,6 +26,7 @@ function pick(id: string) {
   <div class="space-y-10">
     <PageHeader title="What shall we cook today?" description="Recipes from home cooks, tested in real kitchens." />
 
+    <BrowseFilters v-model:time="time" v-model:ingredient="ingredient" v-model:category="category" :categories="categories.data.value ?? []" />
     <FilterPills :selected="selected" @toggle="toggle" @clear="clear" />
 
     <ErrorState v-if="error" title="We could not load recipes." @retry="reload" />

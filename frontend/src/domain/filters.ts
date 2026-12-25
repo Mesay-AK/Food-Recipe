@@ -9,9 +9,22 @@ export interface RecipeFilter {
   /** Every one of these tags must be present. */
   tags: string[]
   maxMinutes: number | null
+  /** Part of an ingredient name, e.g. "lentil". Premium recipes hide their ingredients, so they never match. */
+  ingredient: string
+  categorySlug: string | null
+  /** Only recipes by this author (user id). */
+  ownerId: string | null
 }
 
-export const emptyFilter = (): RecipeFilter => ({ query: '', tags: [], maxMinutes: null })
+export const emptyFilter = (): RecipeFilter => ({ query: '', tags: [], maxMinutes: null, ingredient: '', categorySlug: null, ownerId: null })
+
+/** The "ready in" choices of the browse page. */
+export const TIME_OPTIONS: readonly { value: number | null; label: string }[] = [
+  { value: null, label: 'Any time' },
+  { value: 15, label: 'Up to 15 min' },
+  { value: 30, label: 'Up to 30 min' },
+  { value: 60, label: 'Up to 1 hour' },
+]
 
 export interface FilterOption {
   id: string
@@ -32,9 +45,16 @@ export const FILTER_OPTIONS: readonly FilterOption[] = [
 ]
 
 /** Combines the selected pills (and a search string) into one filter. */
-export function filterFromSelection(selectedIds: readonly string[], query = ''): RecipeFilter {
+export function filterFromSelection(
+  selectedIds: readonly string[],
+  query = '',
+  extra: { maxMinutes?: number | null; ingredient?: string; categorySlug?: string | null } = {},
+): RecipeFilter {
   const filter = emptyFilter()
   filter.query = query.trim()
+  filter.ingredient = (extra.ingredient ?? '').trim()
+  filter.categorySlug = extra.categorySlug || null
+  filter.maxMinutes = extra.maxMinutes ?? null
   for (const option of FILTER_OPTIONS) {
     if (!selectedIds.includes(option.id)) continue
     if (option.tag) filter.tags.push(option.tag)
@@ -46,12 +66,16 @@ export function filterFromSelection(selectedIds: readonly string[], query = ''):
 }
 
 export function isEmptyFilter(f: RecipeFilter): boolean {
-  return f.query === '' && f.tags.length === 0 && f.maxMinutes === null
+  return (
+    f.query === '' && f.tags.length === 0 && f.maxMinutes === null && f.ingredient === '' && f.categorySlug === null && f.ownerId === null
+  )
 }
 
 /** Client-side equivalent of the server filter; used by the mock data source. */
 export function matchesFilter(r: RecipeSummary, f: RecipeFilter): boolean {
   if (f.query && !r.title.toLowerCase().includes(f.query.toLowerCase())) return false
   if (f.maxMinutes !== null && r.totalMinutes > f.maxMinutes) return false
+  if (f.categorySlug !== null && r.category?.slug !== f.categorySlug) return false
+  if (f.ownerId !== null && r.ownerId !== f.ownerId) return false
   return f.tags.every((t) => r.tags.includes(t))
 }

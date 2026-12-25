@@ -4,7 +4,7 @@ import type { RecipeSummary } from '@/domain/recipe'
 import RecipeCard from './RecipeCard.vue'
 
 const recipe: RecipeSummary = {
-  id: '7', ownerId: 'u1', title: 'Shiro Wat', description: 'Chickpea stew', imageUrl: 'data:image/svg+xml;utf8,x', prepMinutes: 10,
+  id: '7', ownerId: 'u1', authorName: 'Abebe', category: null, title: 'Shiro Wat', description: 'Chickpea stew', imageUrl: 'data:image/svg+xml;utf8,x', prepMinutes: 10,
   cookMinutes: 30, totalMinutes: 40, servings: 4, calories: 310, difficulty: 'easy', rating: 4.7, ratingCount: 298,
   tags: ['vegan'], price: 150,
 }

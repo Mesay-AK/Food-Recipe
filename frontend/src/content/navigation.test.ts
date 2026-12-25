@@ -17,7 +17,7 @@ describe('navigation', () => {
 
   it('every path in utils/paths.ts is a page', () => {
     for (const [name, path] of Object.entries(paths)) {
-      const url = typeof path === 'function' ? path(7) : path
+      const url = typeof path === 'function' ? path('7') : path
       expect(isPage(url), `paths.${name} (${url}) is not a page`).toBe(true)
     }
   })

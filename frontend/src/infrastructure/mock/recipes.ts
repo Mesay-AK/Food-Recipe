@@ -4,8 +4,24 @@ import { placeholderImage } from './placeholder'
 /** A recipe in exactly the shape the GraphQL documents select. */
 export type RecipeRow = NonNullable<RecipeByIdQuery['recipes_by_pk']>
 
-/** Author of every sample recipe. */
-export const MOCK_OWNER_ID = 'mock-chef'
+/** Authors of the sample recipes. The ids are UUIDs, like the real ones. */
+export const MOCK_AUTHORS = [
+  { id: '00000000-0000-4000-8000-000000000001', name: 'Selam Tesfaye' },
+  { id: '00000000-0000-4000-8000-000000000002', name: 'Daniel Bekele' },
+] as const
+export const MOCK_OWNER_ID = MOCK_AUTHORS[0].id
+
+export const MOCK_CATEGORIES = [
+  { id: 1, name: 'Breakfast', slug: 'breakfast', description: 'Start the day well' },
+  { id: 2, name: 'Lunch', slug: 'lunch', description: 'Midday meals' },
+  { id: 3, name: 'Dinner', slug: 'dinner', description: 'Mains for the evening table' },
+  { id: 6, name: 'Salads', slug: 'salads', description: 'Fresh and light' },
+  { id: 8, name: 'Desserts', slug: 'desserts', description: 'Something sweet' },
+  { id: 10, name: 'Traditional Ethiopian', slug: 'traditional-ethiopian', description: 'Wat, tibs, injera and more' },
+] as const
+
+/** recipe id -> category id */
+const CATEGORY_OF: Record<number, number> = { 1: 10, 2: 10, 3: 10, 4: 3, 5: 1, 6: 10, 7: 6, 8: 8, 9: 1, 10: 1, 11: 10 }
 
 type Ing = [name: string, quantity: number | null, unit?: string, note?: string]
 type Stp = [instruction: string, minutes?: number]
@@ -29,9 +45,13 @@ interface Spec {
 }
 
 function row(s: Spec): RecipeRow {
+  const author = MOCK_AUTHORS[s.id % 2 === 0 ? 1 : 0]
+  const category = MOCK_CATEGORIES.find((c) => c.id === CATEGORY_OF[s.id])
   return {
     id: s.id,
-    user_id: MOCK_OWNER_ID,
+    user_id: author.id,
+    author: { id: author.id, name: author.name },
+    category: category ? { id: category.id, name: category.name, slug: category.slug } : null,
     title: s.title,
     description: s.description,
     prep_minutes: s.prep,

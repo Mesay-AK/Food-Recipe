@@ -32,6 +32,15 @@ defineProps<{ recipe: RecipeSummary }>()
           {{ recipe.title }}
         </NuxtLink>
       </h3>
+      <p class="text-xs text-muted-foreground">
+        by
+        <!-- Above the stretched recipe link so it stays clickable. -->
+        <NuxtLink :to="paths.creator(recipe.ownerId)" class="relative z-10 font-semibold text-foreground hover:underline">{{ recipe.authorName }}</NuxtLink>
+        <template v-if="recipe.category">
+          ·
+          <NuxtLink :to="paths.category(recipe.category.slug)" class="relative z-10 hover:underline">{{ recipe.category.name }}</NuxtLink>
+        </template>
+      </p>
       <p class="line-clamp-2 text-sm text-muted-foreground">{{ recipe.description }}</p>
       <RecipeMetaRow :recipe="recipe" class="mt-auto pt-2" />
     </div>

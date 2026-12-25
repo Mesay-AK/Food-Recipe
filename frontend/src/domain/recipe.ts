@@ -24,10 +24,18 @@ export interface RecipeImage {
   isFeatured: boolean
 }
 
+export interface CategoryRef {
+  id: string
+  name: string
+  slug: string
+}
+
 export interface RecipeSummary {
   id: string
   /** User id of the author. */
   ownerId: string
+  authorName: string
+  category: CategoryRef | null
   title: string
   description: string
   imageUrl: string

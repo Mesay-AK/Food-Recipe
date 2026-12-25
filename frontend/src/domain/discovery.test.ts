@@ -3,7 +3,7 @@ import { buildDiscovery } from './discovery'
 import type { RecipeSummary } from './recipe'
 
 const r = (id: string, rating: number | null, count: number, minutes = 60): RecipeSummary => ({
-  id, ownerId: 'u1', title: id, description: '', imageUrl: '', prepMinutes: 0, cookMinutes: minutes, totalMinutes: minutes,
+  id, ownerId: 'u1', authorName: 'Abebe', category: null, title: id, description: '', imageUrl: '', prepMinutes: 0, cookMinutes: minutes, totalMinutes: minutes,
   servings: 1, calories: null, difficulty: 'easy', rating, ratingCount: count, tags: [], price: null,
 })
 

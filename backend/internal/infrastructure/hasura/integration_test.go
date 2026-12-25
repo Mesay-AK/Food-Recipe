@@ -916,3 +916,41 @@ func insertRecipe(t *testing.T, ownerID, title string, images []domain.RecipeIma
 	}
 	return r
 }
+
+// The catalogue pages (categories, authors, ingredient filter) read these shapes as an anonymous visitor.
+func TestCatalogueQueriesWorkForAnonymousVisitors(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	free := newRecipe(t, db, chef, "Catalogue Free", "")
+	premium := newRecipe(t, db, chef, "Catalogue Premium", "150")
+	gql(t, "admin", `mutation($a:Int!,$b:Int!){
+		x: update_recipe_ingredients(where:{recipe_id:{_in:[$a,$b]}},_set:{name:"Quuxberry"}){affected_rows}
+		y: update_recipes(where:{id:{_in:[$a,$b]}},_set:{category_id:1}){affected_rows}
+	}`, map[string]any{"a": free.ID, "b": premium.ID}).ok(t)
+
+	// Categories with counts, and the author/category fields every card shows.
+	res := gql(t, "", `query{ categories(order_by:{name:asc}){ id name slug description recipes_aggregate{ aggregate{ count } } } }`, nil).ok(t)
+	if res.rows(t, "categories") < 10 {
+		t.Fatal("seeded categories must be listed")
+	}
+	res = gql(t, "", `query($id:Int!){ recipes_by_pk(id:$id){ author{ id name } category{ id name slug } } }`, map[string]any{"id": free.ID}).ok(t)
+	if !strings.Contains(string(res.Data["recipes_by_pk"]), chef.user.ID) {
+		t.Fatalf("author missing: %s", res.Data["recipes_by_pk"])
+	}
+	res = gql(t, "", `query($id:uuid!){ users_by_pk(id:$id){ id name recipe_count } }`, map[string]any{"id": chef.user.ID}).ok(t)
+	if !strings.Contains(string(res.Data["users_by_pk"]), `"recipe_count":2`) {
+		t.Fatalf("recipe_count: %s", res.Data["users_by_pk"])
+	}
+
+	// Ingredient filter: premium ingredients are hidden from visitors, so only the free recipe matches.
+	res = gql(t, "", `query{ recipes(where:{recipe_ingredients:{name:{_ilike:"%quuxberry%"}}}){ title } }`, nil).ok(t)
+	got := titles(t, res, "recipes")
+	if len(got) != 1 || got[0] != "Catalogue Free" {
+		t.Fatalf("anonymous ingredient filter = %v", got)
+	}
+	// Filtering by category and author.
+	res = gql(t, "", `query($u:uuid!){ recipes(where:{category:{slug:{_eq:"breakfast"}}, user_id:{_eq:$u}}){ title } }`, map[string]any{"u": chef.user.ID}).ok(t)
+	if res.rows(t, "recipes") != 2 {
+		t.Fatalf("category+author filter: %s", res.Data["recipes"])
+	}
+}

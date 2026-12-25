@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CategorySection from '@/components/landing/CategorySection.vue'
 import FeatureGrid from '@/components/landing/FeatureGrid.vue'
 import FeaturedRecipes from '@/components/landing/FeaturedRecipes.vue'
 import HowItWorksSteps from '@/components/landing/HowItWorksSteps.vue'
@@ -15,11 +16,13 @@ const { recipes } = useContainer()
 const { isAuthenticated } = useSession()
 // Decoration, not essential: if it fails the page simply has no featured recipes. Rendered on the server.
 const featured = useQueryState('landing-featured', () => recipes.featured(3))
+const categories = useQueryState('landing-categories', () => recipes.categories())
 </script>
 
 <template>
   <div class="space-y-20 md:space-y-28">
     <LandingHero :recipes="featured.data.value ?? []" :signed-in="isAuthenticated" />
+    <CategorySection v-if="categories.data.value?.length" :categories="categories.data.value" />
     <FeaturedRecipes v-if="featured.data.value?.length" :recipes="featured.data.value" />
     <FeatureGrid />
     <HowItWorksSteps />

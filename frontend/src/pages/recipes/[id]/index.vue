@@ -140,6 +140,12 @@ onUnmounted(() => {
             <Badge v-for="tag in recipe.tags" :key="tag" :variant="['vegan', 'vegetarian', 'gluten-free'].includes(tag) ? 'sage' : 'default'" class="capitalize">{{ tag }}</Badge>
           </div>
           <h1 class="font-serif text-4xl font-semibold leading-tight md:text-5xl">{{ recipe.title }}</h1>
+          <p class="text-sm text-muted-foreground">
+            By <NuxtLink :to="paths.creator(recipe.ownerId)" class="font-semibold text-foreground hover:underline">{{ recipe.authorName }}</NuxtLink>
+            <template v-if="recipe.category">
+              in <NuxtLink :to="paths.category(recipe.category.slug)" class="font-semibold text-foreground hover:underline">{{ recipe.category.name }}</NuxtLink>
+            </template>
+          </p>
           <p class="text-lg text-muted-foreground">{{ recipe.description }}</p>
           <RecipeMetaRow :recipe="recipe" />
           <div class="flex flex-wrap items-center gap-3 pt-2">

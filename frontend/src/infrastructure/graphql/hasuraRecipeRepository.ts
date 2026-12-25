@@ -1,8 +1,12 @@
 import type { ApolloClient, TypedDocumentNode } from '@apollo/client/core'
 import type { RecipeRepository } from '@/application/ports'
+import type { Category, Creator } from '@/domain/catalogue'
 import type { RecipeFilter } from '@/domain/filters'
 import type { Recipe, RecipeSummary } from '@/domain/recipe'
 import {
+  CategoriesDocument,
+  CategoryBySlugDocument,
+  CreatorByIdDocument,
   HasPurchasedDocument,
   MyPurchasesDocument,
   MyRecipesDocument,
@@ -11,7 +15,7 @@ import {
   RecipesByIdsDocument,
   type Recipes_Bool_Exp,
 } from '@/gql/graphql'
-import { toRecipe, toSummary } from './mappers'
+import { toCategory, toCreator, toRecipe, toSummary } from './mappers'
 
 export class RepositoryError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -27,6 +31,9 @@ export function toWhere(filter: RecipeFilter): Recipes_Bool_Exp {
   const all: Recipes_Bool_Exp[] = []
   if (filter.query) all.push({ title: { _ilike: `%${escapeLike(filter.query)}%` } })
   if (filter.maxMinutes !== null) all.push({ total_minutes: { _lte: filter.maxMinutes } })
+  if (filter.ingredient) all.push({ recipe_ingredients: { name: { _ilike: `%${escapeLike(filter.ingredient)}%` } } })
+  if (filter.categorySlug) all.push({ category: { slug: { _eq: filter.categorySlug } } })
+  if (filter.ownerId) all.push({ user_id: { _eq: filter.ownerId } })
   for (const tag of filter.tags) all.push({ recipe_tags: { tag: { _eq: tag } } })
   return all.length ? { _and: all } : {}
 }
@@ -79,5 +86,22 @@ export class HasuraRecipeRepository implements RecipeRepository {
     if (!Number.isInteger(id)) return false
     const data = await this.read(HasPurchasedDocument, { recipeId: id }, 'Could not check your purchase')
     return data.purchases.length > 0
+  }
+
+  async listCategories(): Promise<Category[]> {
+    const data = await this.read(CategoriesDocument, {}, 'Could not load categories')
+    return data.categories.map(toCategory)
+  }
+
+  async getCategory(slug: string): Promise<Category | null> {
+    const data = await this.read(CategoryBySlugDocument, { slug }, 'Could not load the category')
+    return data.categories[0] ? toCategory(data.categories[0]) : null
+  }
+
+  async getCreator(id: string): Promise<Creator | null> {
+    // A malformed id would be a GraphQL validation error, not "not found".
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
+    const data = await this.read(CreatorByIdDocument, { id }, 'Could not load the author')
+    return data.users_by_pk ? toCreator(data.users_by_pk) : null
   }
 }

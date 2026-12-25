@@ -1,3 +1,4 @@
+import type { Category, Creator } from '@/domain/catalogue'
 import type { RecipeFilter } from '@/domain/filters'
 import type { PurchaseStatus, Recipe, RecipeSummary } from '@/domain/recipe'
 import type { Session } from '@/domain/user'
@@ -19,6 +20,10 @@ export interface RecipeRepository {
   /** Recipes the signed-in user has bought. */
   listPurchased(): Promise<RecipeSummary[]>
   hasPurchased(recipeId: string): Promise<boolean>
+  listCategories(): Promise<Category[]>
+  /** Resolves to null when there is no such category. */
+  getCategory(slug: string): Promise<Category | null>
+  getCreator(id: string): Promise<Creator | null>
 }
 
 /** Accounts and sessions: the Go API. */

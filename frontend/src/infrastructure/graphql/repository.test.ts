@@ -59,13 +59,54 @@ describe('toWhere', () => {
   it('is empty for an empty filter', () => expect(toWhere(emptyFilter())).toEqual({}))
 
   it('builds Hasura boolean expressions', () => {
-    expect(toWhere({ query: 'a_b', tags: ['vegan'], maxMinutes: 30 })).toEqual({
+    expect(toWhere({ ...emptyFilter(), query: 'a_b', tags: ['vegan'], maxMinutes: 30 })).toEqual({
       _and: [
         { title: { _ilike: '%a\\_b%' } },
         { total_minutes: { _lte: 30 } },
         { recipe_tags: { tag: { _eq: 'vegan' } } },
       ],
     })
+  })
+
+  it('filters by ingredient, category and author', () => {
+    expect(toWhere({ ...emptyFilter(), ingredient: '100%', categorySlug: 'salads', ownerId: 'u1' })).toEqual({
+      _and: [
+        { recipe_ingredients: { name: { _ilike: '%100\\%%' } } },
+        { category: { slug: { _eq: 'salads' } } },
+        { user_id: { _eq: 'u1' } },
+      ],
+    })
+  })
+})
+
+describe('catalogue', () => {
+  it('lists categories with their recipe counts', async () => {
+    const all = await repo.listCategories()
+    expect(all.map((c) => c.slug)).toContain('salads')
+    expect(all.find((c) => c.slug === 'traditional-ethiopian')?.recipeCount).toBeGreaterThan(0)
+  })
+
+  it('finds a category by slug, or null', async () => {
+    expect((await repo.getCategory('desserts'))?.name).toBe('Desserts')
+    expect(await repo.getCategory('nope')).toBeNull()
+  })
+
+  it('finds an author, or null for unknown and malformed ids', async () => {
+    const [one] = await repo.list(emptyFilter(), { limit: 1 })
+    const creator = await repo.getCreator(one!.ownerId)
+    expect(creator?.name).toBe(one!.authorName)
+    expect(creator?.recipeCount).toBeGreaterThan(0)
+    expect(await repo.getCreator('00000000-0000-4000-8000-0000000000ff')).toBeNull()
+    expect(await repo.getCreator('not-a-uuid')).toBeNull()
+  })
+
+  it('filters by ingredient, category and author', async () => {
+    const lentil = await repo.list({ ...emptyFilter(), ingredient: 'lentil' })
+    expect(lentil.length).toBeGreaterThan(0)
+    const salads = await repo.list({ ...emptyFilter(), categorySlug: 'salads' })
+    expect(salads.every((r) => r.category?.slug === 'salads')).toBe(true)
+    const byAuthor = await repo.list({ ...emptyFilter(), ownerId: salads[0]!.ownerId })
+    expect(byAuthor.every((r) => r.ownerId === salads[0]!.ownerId)).toBe(true)
   })
 })
 

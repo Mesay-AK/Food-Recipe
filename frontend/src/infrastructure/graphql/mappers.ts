@@ -1,4 +1,5 @@
-import type { RecipeByIdQuery, RecipeListQuery } from '@/gql/graphql'
+import type { CategoriesQuery, CreatorByIdQuery, RecipeByIdQuery, RecipeListQuery } from '@/gql/graphql'
+import type { Category, Creator } from '@/domain/catalogue'
 import type { Difficulty, Ingredient, Recipe, RecipeImage, RecipeSummary, Step } from '@/domain/recipe'
 import { placeholderImage } from '@/infrastructure/mock/placeholder'
 
@@ -24,6 +25,8 @@ export function toSummary(row: SummaryRow): RecipeSummary {
   return {
     id: String(row.id),
     ownerId: row.user_id,
+    authorName: row.author.name,
+    category: row.category ? { id: String(row.category.id), name: row.category.name, slug: row.category.slug } : null,
     title: row.title,
     description: row.description ?? '',
     imageUrl: featured?.image_url ?? placeholderImage(row.title, '🍽️'),
@@ -56,4 +59,18 @@ export function toRecipe(row: DetailRow): Recipe {
   }))
   const images: RecipeImage[] = row.recipe_images.map((i) => ({ id: String(i.id), url: i.image_url, isFeatured: i.is_featured }))
   return { ...toSummary(row), images, ingredients, steps }
+}
+
+export function toCategory(row: CategoriesQuery['categories'][number]): Category {
+  return {
+    id: String(row.id),
+    name: row.name,
+    slug: row.slug,
+    description: row.description ?? '',
+    recipeCount: row.recipes_aggregate.aggregate?.count ?? 0,
+  }
+}
+
+export function toCreator(row: NonNullable<CreatorByIdQuery['users_by_pk']>): Creator {
+  return { id: row.id, name: row.name, recipeCount: toNumber(row.recipe_count) ?? 0 }
 }

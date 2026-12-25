@@ -1,6 +1,15 @@
 fragment RecipeSummaryFields on recipes {
   id
   user_id
+  author {
+    id
+    name
+  }
+  category {
+    id
+    name
+    slug
+  }
   title
   description
   prep_minutes
@@ -61,5 +70,37 @@ query RecipesByIds($ids: [Int!]!) {
 query MyRecipes($userId: uuid!) {
   recipes(where: { user_id: { _eq: $userId } }, order_by: [{ created_at: desc }]) {
     ...RecipeSummaryFields
+  }
+}
+
+fragment CategoryFields on categories {
+  id
+  name
+  slug
+  description
+  recipes_aggregate {
+    aggregate {
+      count
+    }
+  }
+}
+
+query Categories {
+  categories(order_by: [{ name: asc }]) {
+    ...CategoryFields
+  }
+}
+
+query CategoryBySlug($slug: String!) {
+  categories(where: { slug: { _eq: $slug } }, limit: 1) {
+    ...CategoryFields
+  }
+}
+
+query CreatorById($id: uuid!) {
+  users_by_pk(id: $id) {
+    id
+    name
+    recipe_count
   }
 }
