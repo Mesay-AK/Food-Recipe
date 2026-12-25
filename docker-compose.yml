@@ -75,15 +75,19 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-      args:
-        # "true" serves the built-in sample recipes; set "false" once Hasura has the
-        # recipe tables (docs/hasura.md). It is baked in at build time.
-        VITE_USE_MOCKS: ${VITE_USE_MOCKS:-true}
     restart: unless-stopped
+    depends_on:
+      hasura:
+        condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-3000}:8080"
-    # nginx proxies /v1/graphql to hasura:8080 and /api/ to backend:8081, resolving the
-    # names lazily, so the UI also starts without them (mock mode).
+      - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      # Nuxt renders pages on the server and proxies /v1/graphql, so the browser only ever
+      # talks to this one origin (no CORS; Hasura's refresh-token cookie is first-party).
+      NUXT_HASURA_URL: http://hasura:8080
+      # "true" serves the built-in sample recipes instead of reading Hasura.
+      NUXT_PUBLIC_USE_MOCKS: ${NUXT_PUBLIC_USE_MOCKS:-false}
+      NUXT_PUBLIC_CONTACT_EMAIL: ${NUXT_PUBLIC_CONTACT_EMAIL:-}
     read_only: true
     tmpfs:
       - /tmp

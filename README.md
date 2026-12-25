@@ -121,36 +121,43 @@ an already-used token is treated as theft and revokes all of that user's session
 
 ## Frontend
 
-`frontend/` is a Vue 3 + TypeScript app (Vite, Tailwind, shadcn-vue style components).
-It follows the same layering as the backend: `domain` (pure rules) <- `application` (use
-cases and the interfaces they need) <- `infrastructure` (Hasura GraphQL, Go REST API,
-storage) <- `components`/`views`/`composables` (UI). Only `src/app/container.ts` knows the
-concrete adapters.
+`frontend/` is a [Nuxt 3](https://nuxt.com) app (Vue 3, TypeScript, Tailwind, shadcn-style
+components on Reka UI, Vue Apollo, VeeValidate). Public pages (landing, browse, recipe,
+legal) are rendered on the server so search engines and link previews see real content;
+pages that belong to a signed-in user render in the browser. It follows the same layering as
+the backend: `domain` (pure rules) <- `application` (use cases and the interfaces they need)
+<- `infrastructure` (Hasura GraphQL, storage) <- `components` / `pages` / `composables` (UI).
+Only `src/container/container.ts` knows the concrete adapters, and `src/plugins/container.ts`
+builds it once per request.
 
-| Page | Route | Talks to |
+Everything the browser sends goes to **one endpoint**, Hasura's GraphQL (`/v1/graphql`, proxied
+by Nuxt): reads use Hasura permissions, and sign-in, photo upload and payments are Hasura
+**actions** that the Go service handles ([docs/hasura.md](docs/hasura.md)).
+
+| Page | Path | Rendered |
 | --- | --- | --- |
-| Landing page | `/` | Hasura (featured recipes) |
-| Browse (bento, filters, search) | `/recipes` | Hasura |
-| How it works, About, FAQ, Terms, Privacy | `/how-it-works`, `/about`, `/faq`, `/terms`, `/privacy` | – (static) |
-| Recipe, serving scaler, cook mode, paywall | `/recipes/:id` | Hasura, `POST /payments` |
-| Sign in / create account | `/login`, `/register` | `/auth/login`, `/auth/register` |
-| Forgot / reset password (the emailed link opens `/reset-password?token=`) | `/forgot-password`, `/reset-password` | `/auth/forgot-password`, `/auth/reset-password` |
-| Share a recipe | `/submit` | `POST /recipes` |
-| Library: saved, my recipes, purchased | `/library` | Hasura, local bookmarks |
-| Manage photos (cover, delete) | `/recipes/:id/manage` | `PUT/DELETE /recipes/:id/images/...` |
-| Payment return (Chapa redirects here) | `/payment/return` | `POST /payments/:tx_ref/verify` |
+| Landing | `/` | server |
+| Browse (bento, filters, search) | `/recipes` | server |
+| Recipe, serving scaler, cook mode, paywall | `/recipes/:id` | server |
+| How it works, About, FAQ, Terms, Privacy | `/how-it-works`, `/about`, `/faq`, `/terms`, `/privacy` | server |
+| Sign in / create account | `/login`, `/register` | browser |
+| Forgot / reset password (the emailed link opens `/reset-password?token=`) | `/forgot-password`, `/reset-password` | browser |
+| Share a recipe | `/submit` | browser |
+| Library: saved, my recipes, purchased | `/library` | browser |
+| Manage photos (cover, delete) | `/recipes/:id/manage` | browser |
+| Payment return (Chapa redirects here; set `CHAPA_RETURN_URL` to it) | `/payment/return` | browser |
 
 ```bash
-make fe-install && make fe-dev   # http://localhost:5173, proxies to Hasura :8080 and the API :8081
-make fe-test fe-check            # unit tests; codegen is current, typecheck, lint
-make up                          # whole stack incl. the web app on http://localhost:3000
+cd frontend && npm install && npm run dev   # http://localhost:3000
+make fe-test fe-check                       # unit + Nuxt tests; codegen is current, typecheck, lint
+make up                                     # the whole stack incl. the web app on http://localhost:3000
 ```
 
-Production serves the built app from nginx, which also reverse-proxies `/v1/graphql` and
-`/api/`, so the browser only ever talks to one origin: no CORS, and the refresh-token
-cookie is first-party. Set `CHAPA_RETURN_URL` to `<web origin>/payment/return`.
-Notes: the access token lives in memory only (never `localStorage`); the refresh cookie is
-`Secure`, which browsers accept on `http://localhost` (Safari does not; use HTTPS there).
+Settings are runtime environment variables (`NUXT_HASURA_URL`, `NUXT_PUBLIC_USE_MOCKS`,
+`NUXT_PUBLIC_CONTACT_EMAIL`), so one image serves every environment. The access token lives in
+memory only (never `localStorage`); the refresh token is an HttpOnly cookie that Hasura sets and
+the browser sends back through the same origin. `Secure` cookies are accepted on
+`http://localhost` by Chrome and Firefox, not Safari (use HTTPS there).
 Not built because the backend has nothing for them yet: comments, ratings you can submit,
 likes, categories, following creators, and entering ingredients/steps when publishing.
 

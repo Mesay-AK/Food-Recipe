@@ -44,13 +44,13 @@ FRONTEND := frontend
 fe-install: ## Install frontend dependencies
 	cd $(FRONTEND) && npm ci
 
-fe-dev: ## Frontend dev server on :5173 (proxies to Hasura :8080 and the API :8081)
+fe-dev: ## Frontend dev server on :3000 (needs Hasura on :8080)
 	cd $(FRONTEND) && npm run dev
 
 fe-check: ## Frontend codegen is current, typecheck and lint
 	cd $(FRONTEND) && npm run codegen && git diff --exit-code -- src/gql && npm run typecheck && npm run lint
 
-fe-test: ## Frontend unit tests
+fe-test: ## Frontend tests (fast unit tests, then the Nuxt-environment tests)
 	cd $(FRONTEND) && npm test
 
 fe-build: ## Production build of the frontend

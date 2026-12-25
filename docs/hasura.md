@@ -186,5 +186,6 @@ Remember also: the Chapa dashboard's webhook URL is `https://<host>/api/v1/webho
 ## What is left
 
 The Go REST routes `/api/v1/auth/*`, `/recipes*` and `/payments*` still exist next to the
-actions, because the current frontend uses them. They go away when the frontend moves to the
-GraphQL actions.
+actions, but nothing uses them any more: the frontend talks to the actions. They are removed
+in a follow-up so the Go service has a single, smaller surface (actions, event webhooks and the
+Chapa webhook).
