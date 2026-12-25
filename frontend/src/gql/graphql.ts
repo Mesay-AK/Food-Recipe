@@ -46,6 +46,26 @@ export type Int_Comparison_Exp = {
   _nin?: InputMaybe<Array<Scalars['Int']['input']>>;
 };
 
+export type LoginOutput = {
+  access_token: Scalars['String']['output'];
+};
+
+export type MessageOutput = {
+  message: Scalars['String']['output'];
+};
+
+export type PaymentOutput = {
+  checkout_url: Scalars['String']['output'];
+  tx_ref: Scalars['String']['output'];
+};
+
+export type RecipeImageOutput = {
+  id: Scalars['Int']['output'];
+  image_url: Scalars['String']['output'];
+  is_featured: Scalars['Boolean']['output'];
+  recipe_id: Scalars['Int']['output'];
+};
+
 /** Boolean expression to compare columns of type "String". All fields are combined with logical 'AND'. */
 export type String_Comparison_Exp = {
   _eq?: InputMaybe<Scalars['String']['input']>;
@@ -77,6 +97,10 @@ export type String_Comparison_Exp = {
   _regex?: InputMaybe<Scalars['String']['input']>;
   /** does the column match the given SQL regular expression */
   _similar?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type VerifyPaymentOutput = {
+  status: Scalars['String']['output'];
 };
 
 /** columns and relationships of "bookmarks" */
@@ -1097,6 +1121,7 @@ export type Mutation_Root = {
   delete_ratings?: Maybe<Ratings_Mutation_Response>;
   /** delete single row from the table: "ratings" */
   delete_ratings_by_pk?: Maybe<Ratings>;
+  delete_recipe_image?: Maybe<MessageOutput>;
   /** delete data from the table: "recipe_ingredients" */
   delete_recipe_ingredients?: Maybe<Recipe_Ingredients_Mutation_Response>;
   /** delete single row from the table: "recipe_ingredients" */
@@ -1113,6 +1138,8 @@ export type Mutation_Root = {
   delete_recipes?: Maybe<Recipes_Mutation_Response>;
   /** delete single row from the table: "recipes" */
   delete_recipes_by_pk?: Maybe<Recipes>;
+  forgot_password?: Maybe<MessageOutput>;
+  initiate_payment?: Maybe<PaymentOutput>;
   /** insert data into the table: "bookmarks" */
   insert_bookmarks?: Maybe<Bookmarks_Mutation_Response>;
   /** insert a single row into the table: "bookmarks" */
@@ -1145,6 +1172,11 @@ export type Mutation_Root = {
   insert_recipes?: Maybe<Recipes_Mutation_Response>;
   /** insert a single row into the table: "recipes" */
   insert_recipes_one?: Maybe<Recipes>;
+  login?: Maybe<LoginOutput>;
+  logout?: Maybe<MessageOutput>;
+  refresh_token?: Maybe<LoginOutput>;
+  register?: Maybe<MessageOutput>;
+  reset_password?: Maybe<MessageOutput>;
   /** update data of the table: "comments" */
   update_comments?: Maybe<Comments_Mutation_Response>;
   /** update single row of the table: "comments" */
@@ -1157,6 +1189,12 @@ export type Mutation_Root = {
   update_ratings_by_pk?: Maybe<Ratings>;
   /** update multiples rows of table: "ratings" */
   update_ratings_many?: Maybe<Array<Maybe<Ratings_Mutation_Response>>>;
+  /** update data of the table: "recipe_images" */
+  update_recipe_images?: Maybe<Recipe_Images_Mutation_Response>;
+  /** update single row of the table: "recipe_images" */
+  update_recipe_images_by_pk?: Maybe<Recipe_Images>;
+  /** update multiples rows of table: "recipe_images" */
+  update_recipe_images_many?: Maybe<Array<Maybe<Recipe_Images_Mutation_Response>>>;
   /** update data of the table: "recipe_ingredients" */
   update_recipe_ingredients?: Maybe<Recipe_Ingredients_Mutation_Response>;
   /** update single row of the table: "recipe_ingredients" */
@@ -1175,6 +1213,8 @@ export type Mutation_Root = {
   update_recipes_by_pk?: Maybe<Recipes>;
   /** update multiples rows of table: "recipes" */
   update_recipes_many?: Maybe<Array<Maybe<Recipes_Mutation_Response>>>;
+  upload_recipe_image?: Maybe<RecipeImageOutput>;
+  verify_payment?: Maybe<VerifyPaymentOutput>;
 };
 
 
@@ -1230,6 +1270,13 @@ export type Mutation_RootDelete_Ratings_By_PkArgs = {
 
 
 /** mutation root */
+export type Mutation_RootDelete_Recipe_ImageArgs = {
+  image_id: Scalars['Int']['input'];
+  recipe_id: Scalars['Int']['input'];
+};
+
+
+/** mutation root */
 export type Mutation_RootDelete_Recipe_IngredientsArgs = {
   where: Recipe_Ingredients_Bool_Exp;
 };
@@ -1275,6 +1322,18 @@ export type Mutation_RootDelete_RecipesArgs = {
 /** mutation root */
 export type Mutation_RootDelete_Recipes_By_PkArgs = {
   id: Scalars['Int']['input'];
+};
+
+
+/** mutation root */
+export type Mutation_RootForgot_PasswordArgs = {
+  email: Scalars['String']['input'];
+};
+
+
+/** mutation root */
+export type Mutation_RootInitiate_PaymentArgs = {
+  recipe_id: Scalars['Int']['input'];
 };
 
 
@@ -1391,6 +1450,28 @@ export type Mutation_RootInsert_Recipes_OneArgs = {
 
 
 /** mutation root */
+export type Mutation_RootLoginArgs = {
+  email: Scalars['String']['input'];
+  password: Scalars['String']['input'];
+};
+
+
+/** mutation root */
+export type Mutation_RootRegisterArgs = {
+  email: Scalars['String']['input'];
+  name: Scalars['String']['input'];
+  password: Scalars['String']['input'];
+};
+
+
+/** mutation root */
+export type Mutation_RootReset_PasswordArgs = {
+  password: Scalars['String']['input'];
+  token: Scalars['String']['input'];
+};
+
+
+/** mutation root */
 export type Mutation_RootUpdate_CommentsArgs = {
   _set?: InputMaybe<Comments_Set_Input>;
   where: Comments_Bool_Exp;
@@ -1429,6 +1510,26 @@ export type Mutation_RootUpdate_Ratings_By_PkArgs = {
 /** mutation root */
 export type Mutation_RootUpdate_Ratings_ManyArgs = {
   updates: Array<Ratings_Updates>;
+};
+
+
+/** mutation root */
+export type Mutation_RootUpdate_Recipe_ImagesArgs = {
+  _set?: InputMaybe<Recipe_Images_Set_Input>;
+  where: Recipe_Images_Bool_Exp;
+};
+
+
+/** mutation root */
+export type Mutation_RootUpdate_Recipe_Images_By_PkArgs = {
+  _set?: InputMaybe<Recipe_Images_Set_Input>;
+  pk_columns: Recipe_Images_Pk_Columns_Input;
+};
+
+
+/** mutation root */
+export type Mutation_RootUpdate_Recipe_Images_ManyArgs = {
+  updates: Array<Recipe_Images_Updates>;
 };
 
 
@@ -1495,6 +1596,20 @@ export type Mutation_RootUpdate_Recipes_By_PkArgs = {
 /** mutation root */
 export type Mutation_RootUpdate_Recipes_ManyArgs = {
   updates: Array<Recipes_Updates>;
+};
+
+
+/** mutation root */
+export type Mutation_RootUpload_Recipe_ImageArgs = {
+  content_base64: Scalars['String']['input'];
+  filename: Scalars['String']['input'];
+  recipe_id: Scalars['Int']['input'];
+};
+
+
+/** mutation root */
+export type Mutation_RootVerify_PaymentArgs = {
+  tx_ref: Scalars['String']['input'];
 };
 
 /** Boolean expression to compare columns of type "numeric". All fields are combined with logical 'AND'. */
@@ -2405,6 +2520,14 @@ export type Recipe_Images_Min_Order_By = {
   recipe_id?: InputMaybe<Order_By>;
 };
 
+/** response of any mutation on the table "recipe_images" */
+export type Recipe_Images_Mutation_Response = {
+  /** number of rows affected by the mutation */
+  affected_rows: Scalars['Int']['output'];
+  /** data from the rows affected by the mutation */
+  returning: Array<Recipe_Images>;
+};
+
 /** Ordering options when selecting data from "recipe_images". */
 export type Recipe_Images_Order_By = {
   created_at?: InputMaybe<Order_By>;
@@ -2413,6 +2536,11 @@ export type Recipe_Images_Order_By = {
   is_featured?: InputMaybe<Order_By>;
   recipe?: InputMaybe<Recipes_Order_By>;
   recipe_id?: InputMaybe<Order_By>;
+};
+
+/** primary key columns input for table: recipe_images */
+export type Recipe_Images_Pk_Columns_Input = {
+  id: Scalars['Int']['input'];
 };
 
 /** select columns of table "recipe_images" */
@@ -2427,6 +2555,11 @@ export type Recipe_Images_Select_Column =
   | 'is_featured'
   /** column name */
   | 'recipe_id';
+
+/** input type for updating data in table "recipe_images" */
+export type Recipe_Images_Set_Input = {
+  is_featured?: InputMaybe<Scalars['Boolean']['input']>;
+};
 
 /** order by stddev() on columns of table "recipe_images" */
 export type Recipe_Images_Stddev_Order_By = {
@@ -2467,6 +2600,13 @@ export type Recipe_Images_Stream_Cursor_Value_Input = {
 export type Recipe_Images_Sum_Order_By = {
   id?: InputMaybe<Order_By>;
   recipe_id?: InputMaybe<Order_By>;
+};
+
+export type Recipe_Images_Updates = {
+  /** sets the columns of the filtered rows to the given values */
+  _set?: InputMaybe<Recipe_Images_Set_Input>;
+  /** filter the rows which have to be updated */
+  where: Recipe_Images_Bool_Exp;
 };
 
 /** order by var_pop() on columns of table "recipe_images" */
@@ -4676,6 +4816,101 @@ export type Uuid_Comparison_Exp = {
   _nin?: InputMaybe<Array<Scalars['uuid']['input']>>;
 };
 
+export type LoginMutationVariables = Exact<{
+  email: Scalars['String']['input'];
+  password: Scalars['String']['input'];
+}>;
+
+
+export type LoginMutation = { login?: { access_token: string } | null };
+
+export type RegisterMutationVariables = Exact<{
+  name: Scalars['String']['input'];
+  email: Scalars['String']['input'];
+  password: Scalars['String']['input'];
+}>;
+
+
+export type RegisterMutation = { register?: { message: string } | null };
+
+export type RefreshTokenMutationVariables = Exact<{ [key: string]: never; }>;
+
+
+export type RefreshTokenMutation = { refresh_token?: { access_token: string } | null };
+
+export type LogoutMutationVariables = Exact<{ [key: string]: never; }>;
+
+
+export type LogoutMutation = { logout?: { message: string } | null };
+
+export type ForgotPasswordMutationVariables = Exact<{
+  email: Scalars['String']['input'];
+}>;
+
+
+export type ForgotPasswordMutation = { forgot_password?: { message: string } | null };
+
+export type ResetPasswordMutationVariables = Exact<{
+  token: Scalars['String']['input'];
+  password: Scalars['String']['input'];
+}>;
+
+
+export type ResetPasswordMutation = { reset_password?: { message: string } | null };
+
+export type InitiatePaymentMutationVariables = Exact<{
+  recipeId: Scalars['Int']['input'];
+}>;
+
+
+export type InitiatePaymentMutation = { initiate_payment?: { checkout_url: string, tx_ref: string } | null };
+
+export type VerifyPaymentMutationVariables = Exact<{
+  txRef: Scalars['String']['input'];
+}>;
+
+
+export type VerifyPaymentMutation = { verify_payment?: { status: string } | null };
+
+export type CreateRecipeMutationVariables = Exact<{
+  title: Scalars['String']['input'];
+  description: Scalars['String']['input'];
+}>;
+
+
+export type CreateRecipeMutation = { insert_recipes_one?: { id: number, title: string } | null };
+
+export type DeleteRecipeMutationVariables = Exact<{
+  id: Scalars['Int']['input'];
+}>;
+
+
+export type DeleteRecipeMutation = { delete_recipes_by_pk?: { id: number } | null };
+
+export type UploadRecipeImageMutationVariables = Exact<{
+  recipeId: Scalars['Int']['input'];
+  filename: Scalars['String']['input'];
+  content: Scalars['String']['input'];
+}>;
+
+
+export type UploadRecipeImageMutation = { upload_recipe_image?: { id: number, image_url: string, is_featured: boolean } | null };
+
+export type DeleteRecipeImageMutationVariables = Exact<{
+  recipeId: Scalars['Int']['input'];
+  imageId: Scalars['Int']['input'];
+}>;
+
+
+export type DeleteRecipeImageMutation = { delete_recipe_image?: { message: string } | null };
+
+export type SetFeaturedImageMutationVariables = Exact<{
+  imageId: Scalars['Int']['input'];
+}>;
+
+
+export type SetFeaturedImageMutation = { update_recipe_images_by_pk?: { id: number } | null };
+
 export type MyPurchasesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -4720,6 +4955,19 @@ export type MyRecipesQueryVariables = Exact<{
 export type MyRecipesQuery = { recipes: Array<{ id: number, user_id: string, title: string, description: string, prep_minutes: number, cook_minutes: number, total_minutes?: number | null, servings: number, calories?: number | null, difficulty: string, price?: number | string | null, rating_average?: number | string | null, rating_count: number, recipe_images: Array<{ id: number, image_url: string, is_featured: boolean }>, recipe_tags: Array<{ tag: string }> }> };
 
 export const RecipeSummaryFieldsFragmentDoc = {"kind":"Document","definitions":[{"kind":"FragmentDefinition","name":{"kind":"Name","value":"RecipeSummaryFields"},"typeCondition":{"kind":"NamedType","name":{"kind":"Name","value":"recipes"}},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"user_id"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"description"}},{"kind":"Field","name":{"kind":"Name","value":"prep_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"cook_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"total_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"servings"}},{"kind":"Field","name":{"kind":"Name","value":"calories"}},{"kind":"Field","name":{"kind":"Name","value":"difficulty"}},{"kind":"Field","name":{"kind":"Name","value":"price"}},{"kind":"Field","name":{"kind":"Name","value":"rating_average"}},{"kind":"Field","name":{"kind":"Name","value":"rating_count"}},{"kind":"Field","name":{"kind":"Name","value":"recipe_images"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"image_url"}},{"kind":"Field","name":{"kind":"Name","value":"is_featured"}}]}},{"kind":"Field","name":{"kind":"Name","value":"recipe_tags"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"tag"}}]}}]}}]} as unknown as DocumentNode<RecipeSummaryFieldsFragment, unknown>;
+export const LoginDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"Login"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"email"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"password"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"login"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"email"},"value":{"kind":"Variable","name":{"kind":"Name","value":"email"}}},{"kind":"Argument","name":{"kind":"Name","value":"password"},"value":{"kind":"Variable","name":{"kind":"Name","value":"password"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"access_token"}}]}}]}}]} as unknown as DocumentNode<LoginMutation, LoginMutationVariables>;
+export const RegisterDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"Register"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"name"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"email"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"password"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"register"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"name"},"value":{"kind":"Variable","name":{"kind":"Name","value":"name"}}},{"kind":"Argument","name":{"kind":"Name","value":"email"},"value":{"kind":"Variable","name":{"kind":"Name","value":"email"}}},{"kind":"Argument","name":{"kind":"Name","value":"password"},"value":{"kind":"Variable","name":{"kind":"Name","value":"password"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"message"}}]}}]}}]} as unknown as DocumentNode<RegisterMutation, RegisterMutationVariables>;
+export const RefreshTokenDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"RefreshToken"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"refresh_token"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"access_token"}}]}}]}}]} as unknown as DocumentNode<RefreshTokenMutation, RefreshTokenMutationVariables>;
+export const LogoutDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"Logout"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"logout"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"message"}}]}}]}}]} as unknown as DocumentNode<LogoutMutation, LogoutMutationVariables>;
+export const ForgotPasswordDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"ForgotPassword"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"email"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"forgot_password"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"email"},"value":{"kind":"Variable","name":{"kind":"Name","value":"email"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"message"}}]}}]}}]} as unknown as DocumentNode<ForgotPasswordMutation, ForgotPasswordMutationVariables>;
+export const ResetPasswordDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"ResetPassword"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"token"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"password"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"reset_password"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"token"},"value":{"kind":"Variable","name":{"kind":"Name","value":"token"}}},{"kind":"Argument","name":{"kind":"Name","value":"password"},"value":{"kind":"Variable","name":{"kind":"Name","value":"password"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"message"}}]}}]}}]} as unknown as DocumentNode<ResetPasswordMutation, ResetPasswordMutationVariables>;
+export const InitiatePaymentDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"InitiatePayment"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"recipeId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"initiate_payment"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"recipe_id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"recipeId"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"checkout_url"}},{"kind":"Field","name":{"kind":"Name","value":"tx_ref"}}]}}]}}]} as unknown as DocumentNode<InitiatePaymentMutation, InitiatePaymentMutationVariables>;
+export const VerifyPaymentDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"VerifyPayment"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"txRef"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"verify_payment"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"tx_ref"},"value":{"kind":"Variable","name":{"kind":"Name","value":"txRef"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"status"}}]}}]}}]} as unknown as DocumentNode<VerifyPaymentMutation, VerifyPaymentMutationVariables>;
+export const CreateRecipeDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"CreateRecipe"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"title"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"description"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"insert_recipes_one"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"object"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"title"},"value":{"kind":"Variable","name":{"kind":"Name","value":"title"}}},{"kind":"ObjectField","name":{"kind":"Name","value":"description"},"value":{"kind":"Variable","name":{"kind":"Name","value":"description"}}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"title"}}]}}]}}]} as unknown as DocumentNode<CreateRecipeMutation, CreateRecipeMutationVariables>;
+export const DeleteRecipeDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"DeleteRecipe"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"id"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"delete_recipes_by_pk"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"id"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}}]}}]}}]} as unknown as DocumentNode<DeleteRecipeMutation, DeleteRecipeMutationVariables>;
+export const UploadRecipeImageDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"UploadRecipeImage"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"recipeId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"filename"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"content"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"String"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"upload_recipe_image"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"recipe_id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"recipeId"}}},{"kind":"Argument","name":{"kind":"Name","value":"filename"},"value":{"kind":"Variable","name":{"kind":"Name","value":"filename"}}},{"kind":"Argument","name":{"kind":"Name","value":"content_base64"},"value":{"kind":"Variable","name":{"kind":"Name","value":"content"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"image_url"}},{"kind":"Field","name":{"kind":"Name","value":"is_featured"}}]}}]}}]} as unknown as DocumentNode<UploadRecipeImageMutation, UploadRecipeImageMutationVariables>;
+export const DeleteRecipeImageDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"DeleteRecipeImage"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"recipeId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"imageId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"delete_recipe_image"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"recipe_id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"recipeId"}}},{"kind":"Argument","name":{"kind":"Name","value":"image_id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"imageId"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"message"}}]}}]}}]} as unknown as DocumentNode<DeleteRecipeImageMutation, DeleteRecipeImageMutationVariables>;
+export const SetFeaturedImageDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"mutation","name":{"kind":"Name","value":"SetFeaturedImage"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"imageId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"update_recipe_images_by_pk"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"pk_columns"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"id"},"value":{"kind":"Variable","name":{"kind":"Name","value":"imageId"}}}]}},{"kind":"Argument","name":{"kind":"Name","value":"_set"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"is_featured"},"value":{"kind":"BooleanValue","value":true}}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}}]}}]}}]} as unknown as DocumentNode<SetFeaturedImageMutation, SetFeaturedImageMutationVariables>;
 export const MyPurchasesDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"MyPurchases"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"purchases"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"status"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"StringValue","value":"success","block":false}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"created_at"},"value":{"kind":"EnumValue","value":"desc"}}]}]}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"recipe"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"FragmentSpread","name":{"kind":"Name","value":"RecipeSummaryFields"}}]}}]}}]}},{"kind":"FragmentDefinition","name":{"kind":"Name","value":"RecipeSummaryFields"},"typeCondition":{"kind":"NamedType","name":{"kind":"Name","value":"recipes"}},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"user_id"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"description"}},{"kind":"Field","name":{"kind":"Name","value":"prep_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"cook_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"total_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"servings"}},{"kind":"Field","name":{"kind":"Name","value":"calories"}},{"kind":"Field","name":{"kind":"Name","value":"difficulty"}},{"kind":"Field","name":{"kind":"Name","value":"price"}},{"kind":"Field","name":{"kind":"Name","value":"rating_average"}},{"kind":"Field","name":{"kind":"Name","value":"rating_count"}},{"kind":"Field","name":{"kind":"Name","value":"recipe_images"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"image_url"}},{"kind":"Field","name":{"kind":"Name","value":"is_featured"}}]}},{"kind":"Field","name":{"kind":"Name","value":"recipe_tags"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"tag"}}]}}]}}]} as unknown as DocumentNode<MyPurchasesQuery, MyPurchasesQueryVariables>;
 export const HasPurchasedDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"HasPurchased"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"recipeId"}},"type":{"kind":"NonNullType","type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"purchases"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"recipe_id"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"Variable","name":{"kind":"Name","value":"recipeId"}}}]}},{"kind":"ObjectField","name":{"kind":"Name","value":"status"},"value":{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"_eq"},"value":{"kind":"StringValue","value":"success","block":false}}]}}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"IntValue","value":"1"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}}]}}]}}]} as unknown as DocumentNode<HasPurchasedQuery, HasPurchasedQueryVariables>;
 export const RecipeListDocument = {"kind":"Document","definitions":[{"kind":"OperationDefinition","operation":"query","name":{"kind":"Name","value":"RecipeList"},"variableDefinitions":[{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"where"}},"type":{"kind":"NamedType","name":{"kind":"Name","value":"recipes_bool_exp"}}},{"kind":"VariableDefinition","variable":{"kind":"Variable","name":{"kind":"Name","value":"limit"}},"type":{"kind":"NamedType","name":{"kind":"Name","value":"Int"}},"defaultValue":{"kind":"IntValue","value":"24"}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"recipes"},"arguments":[{"kind":"Argument","name":{"kind":"Name","value":"where"},"value":{"kind":"Variable","name":{"kind":"Name","value":"where"}}},{"kind":"Argument","name":{"kind":"Name","value":"order_by"},"value":{"kind":"ListValue","values":[{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"rating_average"},"value":{"kind":"EnumValue","value":"desc_nulls_last"}}]},{"kind":"ObjectValue","fields":[{"kind":"ObjectField","name":{"kind":"Name","value":"rating_count"},"value":{"kind":"EnumValue","value":"desc"}}]}]}},{"kind":"Argument","name":{"kind":"Name","value":"limit"},"value":{"kind":"Variable","name":{"kind":"Name","value":"limit"}}}],"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"FragmentSpread","name":{"kind":"Name","value":"RecipeSummaryFields"}}]}}]}},{"kind":"FragmentDefinition","name":{"kind":"Name","value":"RecipeSummaryFields"},"typeCondition":{"kind":"NamedType","name":{"kind":"Name","value":"recipes"}},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"user_id"}},{"kind":"Field","name":{"kind":"Name","value":"title"}},{"kind":"Field","name":{"kind":"Name","value":"description"}},{"kind":"Field","name":{"kind":"Name","value":"prep_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"cook_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"total_minutes"}},{"kind":"Field","name":{"kind":"Name","value":"servings"}},{"kind":"Field","name":{"kind":"Name","value":"calories"}},{"kind":"Field","name":{"kind":"Name","value":"difficulty"}},{"kind":"Field","name":{"kind":"Name","value":"price"}},{"kind":"Field","name":{"kind":"Name","value":"rating_average"}},{"kind":"Field","name":{"kind":"Name","value":"rating_count"}},{"kind":"Field","name":{"kind":"Name","value":"recipe_images"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"id"}},{"kind":"Field","name":{"kind":"Name","value":"image_url"}},{"kind":"Field","name":{"kind":"Name","value":"is_featured"}}]}},{"kind":"Field","name":{"kind":"Name","value":"recipe_tags"},"selectionSet":{"kind":"SelectionSet","selections":[{"kind":"Field","name":{"kind":"Name","value":"tag"}}]}}]}}]} as unknown as DocumentNode<RecipeListQuery, RecipeListQueryVariables>;

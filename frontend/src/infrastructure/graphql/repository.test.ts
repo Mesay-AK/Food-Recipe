@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { emptyFilter } from '@/domain/filters'
-import { createGraphqlClient } from './client'
+import { createApolloClient } from './client'
 import { HasuraRecipeRepository, toWhere } from './hasuraRecipeRepository'
 import { toNumber } from './mappers'
 
-// These run the real repository, urql client and mappers against the mock exchange, so
+// These run the real repository, Apollo client and mappers against the mock link, so
 // they cover the GraphQL documents' shapes end to end without a server.
-const repo = new HasuraRecipeRepository(createGraphqlClient({ useMocks: true }))
+const repo = new HasuraRecipeRepository(createApolloClient({ url: 'http://localhost/unused', useMocks: true }))
 
 describe('HasuraRecipeRepository (mock exchange)', () => {
   it('lists recipes, best rated first, mapped to the domain model', async () => {

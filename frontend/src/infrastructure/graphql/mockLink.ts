@@ -1,10 +1,10 @@
-import { fromValue, delay, mergeMap, pipe, filter } from 'wonka'
-import { getOperationName, makeResult, type Exchange, type Operation } from '@urql/vue'
+import { ApolloLink, Observable } from '@apollo/client/core'
 import { MOCK_RECIPES, type RecipeRow } from '@/infrastructure/mock/recipes'
 
-// A urql exchange that answers queries from the sample data instead of the network, so
-// the whole UI runs before Hasura has the recipe tables. It understands exactly the
-// subset of Hasura's `where`/`order_by` that the documents in src/graphql use.
+// An Apollo link that answers queries from the sample data instead of the network, so the UI
+// runs before Hasura has any recipes. It understands exactly the subset of Hasura's
+// `where`/`order_by` that the documents in src/graphql use. Operations it has no sample data
+// for (the login/upload/payment actions, ...) go on to the real network.
 
 type Json = Record<string, unknown>
 type Comparison = { _eq?: unknown; _in?: unknown[]; _ilike?: string; _lte?: number; _gte?: number }
@@ -47,7 +47,7 @@ export function matchesWhere(row: RecipeRow, where: Json | null | undefined): bo
       case 'total_minutes':
         return compare(row[key], cond as Comparison)
       default:
-        throw new Error(`mock exchange: unsupported filter "${key}"`)
+        throw new Error(`mock link: unsupported filter "${key}"`)
     }
   })
 }
@@ -61,9 +61,7 @@ const handlers: Record<string, (variables: Json) => Json> = {
       .sort(byRating)
       .slice(0, (v.limit as number | undefined) ?? 24),
   }),
-  RecipesByIds: (v) => ({
-    recipes: MOCK_RECIPES.filter((r) => (v.ids as number[]).includes(r.id)),
-  }),
+  RecipesByIds: (v) => ({ recipes: MOCK_RECIPES.filter((r) => (v.ids as number[]).includes(r.id)) }),
   // Nobody is signed in to the sample data, so these are the "nothing yet" answers.
   MyRecipes: (v) => ({ recipes: MOCK_RECIPES.filter((r) => r.user_id === v.userId) }),
   MyPurchases: () => ({ purchases: [] }),
@@ -71,18 +69,43 @@ const handlers: Record<string, (variables: Json) => Json> = {
   RecipeById: (v) => ({ recipes_by_pk: MOCK_RECIPES.find((r) => r.id === v.id) ?? null }),
 }
 
+// A real server tags every object with its type; Apollo needs that to apply fragments. The sample
+// data has no tags, so they are added here from the field each object sits under.
+const TYPE_OF_FIELD: Record<string, string> = {
+  recipes: 'recipes',
+  recipes_by_pk: 'recipes',
+  recipe: 'recipes',
+  recipe_images: 'recipe_images',
+  recipe_tags: 'recipe_tags',
+  recipe_ingredients: 'recipe_ingredients',
+  recipe_steps: 'recipe_steps',
+  purchases: 'purchases',
+}
+
+export function withTypenames(value: unknown, type?: string): unknown {
+  if (Array.isArray(value)) return value.map((v) => withTypenames(v, type))
+  if (value === null || typeof value !== 'object') return value
+  const out: Record<string, unknown> = type ? { __typename: type } : {}
+  for (const [key, child] of Object.entries(value)) out[key] = withTypenames(child, TYPE_OF_FIELD[key])
+  return out
+}
+
 const LATENCY_MS = 120
 
-export function mockExchange(): Exchange {
-  return () => (operations$) =>
-    pipe(
-      operations$,
-      filter((op: Operation) => op.kind === 'query'),
-      mergeMap((op: Operation) => {
-        const name = getOperationName(op.query) ?? ''
-        const handler = handlers[name]
-        if (!handler) throw new Error(`mock exchange: no sample data for operation "${name}"`)
-        return pipe(fromValue(makeResult(op, { data: handler((op.variables ?? {}) as Json) })), delay(LATENCY_MS))
-      }),
-    )
+export function mockLink(): ApolloLink {
+  return new ApolloLink((operation, forward) => {
+    const handler = handlers[operation.operationName]
+    if (!handler) return forward(operation)
+    return new Observable((observer) => {
+      const timer = setTimeout(() => {
+        try {
+          observer.next({ data: withTypenames(handler((operation.variables ?? {}) as Json)) as Json })
+          observer.complete()
+        } catch (e) {
+          observer.error(e)
+        }
+      }, LATENCY_MS)
+      return () => clearTimeout(timer)
+    })
+  })
 }

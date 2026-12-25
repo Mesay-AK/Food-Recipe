@@ -46,6 +46,26 @@ input Int_comparison_exp {
   _nin: [Int!]
 }
 
+type LoginOutput {
+  access_token: String!
+}
+
+type MessageOutput {
+  message: String!
+}
+
+type PaymentOutput {
+  checkout_url: String!
+  tx_ref: String!
+}
+
+type RecipeImageOutput {
+  id: Int!
+  image_url: String!
+  is_featured: Boolean!
+  recipe_id: Int!
+}
+
 """
 Boolean expression to compare columns of type "String". All fields are combined with logical 'AND'.
 """
@@ -97,6 +117,10 @@ input String_comparison_exp {
 
   """does the column match the given SQL regular expression"""
   _similar: String
+}
+
+type VerifyPaymentOutput {
+  status: String!
 }
 
 """
@@ -1333,6 +1357,7 @@ type mutation_root {
   delete single row from the table: "ratings"
   """
   delete_ratings_by_pk(recipe_id: Int!, user_id: uuid!): ratings
+  delete_recipe_image(image_id: Int!, recipe_id: Int!): MessageOutput
 
   """
   delete data from the table: "recipe_ingredients"
@@ -1385,6 +1410,8 @@ type mutation_root {
   delete single row from the table: "recipes"
   """
   delete_recipes_by_pk(id: Int!): recipes
+  forgot_password(email: String!): MessageOutput
+  initiate_payment(recipe_id: Int!): PaymentOutput
 
   """
   insert data into the table: "bookmarks"
@@ -1561,6 +1588,11 @@ type mutation_root {
     """upsert condition"""
     on_conflict: recipes_on_conflict
   ): recipes
+  login(email: String!, password: String!): LoginOutput
+  logout: MessageOutput
+  refresh_token: LoginOutput
+  register(email: String!, name: String!, password: String!): MessageOutput
+  reset_password(password: String!, token: String!): MessageOutput
 
   """
   update data of the table: "comments"
@@ -1623,6 +1655,34 @@ type mutation_root {
     """updates to execute, in order"""
     updates: [ratings_updates!]!
   ): [ratings_mutation_response]
+
+  """
+  update data of the table: "recipe_images"
+  """
+  update_recipe_images(
+    """sets the columns of the filtered rows to the given values"""
+    _set: recipe_images_set_input
+
+    """filter the rows which have to be updated"""
+    where: recipe_images_bool_exp!
+  ): recipe_images_mutation_response
+
+  """
+  update single row of the table: "recipe_images"
+  """
+  update_recipe_images_by_pk(
+    """sets the columns of the filtered rows to the given values"""
+    _set: recipe_images_set_input
+    pk_columns: recipe_images_pk_columns_input!
+  ): recipe_images
+
+  """
+  update multiples rows of table: "recipe_images"
+  """
+  update_recipe_images_many(
+    """updates to execute, in order"""
+    updates: [recipe_images_updates!]!
+  ): [recipe_images_mutation_response]
 
   """
   update data of the table: "recipe_ingredients"
@@ -1725,6 +1785,8 @@ type mutation_root {
     """updates to execute, in order"""
     updates: [recipes_updates!]!
   ): [recipes_mutation_response]
+  upload_recipe_image(content_base64: String!, filename: String!, recipe_id: Int!): RecipeImageOutput
+  verify_payment(tx_ref: String!): VerifyPaymentOutput
 }
 
 scalar numeric
@@ -2896,6 +2958,17 @@ input recipe_images_min_order_by {
   recipe_id: order_by
 }
 
+"""
+response of any mutation on the table "recipe_images"
+"""
+type recipe_images_mutation_response {
+  """number of rows affected by the mutation"""
+  affected_rows: Int!
+
+  """data from the rows affected by the mutation"""
+  returning: [recipe_images!]!
+}
+
 """Ordering options when selecting data from "recipe_images"."""
 input recipe_images_order_by {
   created_at: order_by
@@ -2904,6 +2977,11 @@ input recipe_images_order_by {
   is_featured: order_by
   recipe: recipes_order_by
   recipe_id: order_by
+}
+
+"""primary key columns input for table: recipe_images"""
+input recipe_images_pk_columns_input {
+  id: Int!
 }
 
 """
@@ -2924,6 +3002,13 @@ enum recipe_images_select_column {
 
   """column name"""
   recipe_id
+}
+
+"""
+input type for updating data in table "recipe_images"
+"""
+input recipe_images_set_input {
+  is_featured: Boolean
 }
 
 """
@@ -2976,6 +3061,14 @@ order by sum() on columns of table "recipe_images"
 input recipe_images_sum_order_by {
   id: order_by
   recipe_id: order_by
+}
+
+input recipe_images_updates {
+  """sets the columns of the filtered rows to the given values"""
+  _set: recipe_images_set_input
+
+  """filter the rows which have to be updated"""
+  where: recipe_images_bool_exp!
 }
 
 """

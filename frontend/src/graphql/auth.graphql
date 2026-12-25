@@ -1,0 +1,37 @@
+# Hasura actions that handle accounts (hasura/metadata/actions.graphql); the Go service does the work.
+
+mutation Login($email: String!, $password: String!) {
+  login(email: $email, password: $password) {
+    access_token
+  }
+}
+
+mutation Register($name: String!, $email: String!, $password: String!) {
+  register(name: $name, email: $email, password: $password) {
+    message
+  }
+}
+
+mutation RefreshToken {
+  refresh_token {
+    access_token
+  }
+}
+
+mutation Logout {
+  logout {
+    message
+  }
+}
+
+mutation ForgotPassword($email: String!) {
+  forgot_password(email: $email) {
+    message
+  }
+}
+
+mutation ResetPassword($token: String!, $password: String!) {
+  reset_password(token: $token, password: $password) {
+    message
+  }
+}

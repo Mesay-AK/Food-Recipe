@@ -1,0 +1,32 @@
+mutation CreateRecipe($title: String!, $description: String!) {
+  insert_recipes_one(object: { title: $title, description: $description }) {
+    id
+    title
+  }
+}
+
+mutation DeleteRecipe($id: Int!) {
+  delete_recipes_by_pk(id: $id) {
+    id
+  }
+}
+
+mutation UploadRecipeImage($recipeId: Int!, $filename: String!, $content: String!) {
+  upload_recipe_image(recipe_id: $recipeId, filename: $filename, content_base64: $content) {
+    id
+    image_url
+    is_featured
+  }
+}
+
+mutation DeleteRecipeImage($recipeId: Int!, $imageId: Int!) {
+  delete_recipe_image(recipe_id: $recipeId, image_id: $imageId) {
+    message
+  }
+}
+
+mutation SetFeaturedImage($imageId: Int!) {
+  update_recipe_images_by_pk(pk_columns: { id: $imageId }, _set: { is_featured: true }) {
+    id
+  }
+}

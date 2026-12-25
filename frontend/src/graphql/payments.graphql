@@ -1,0 +1,12 @@
+mutation InitiatePayment($recipeId: Int!) {
+  initiate_payment(recipe_id: $recipeId) {
+    checkout_url
+    tx_ref
+  }
+}
+
+mutation VerifyPayment($txRef: String!) {
+  verify_payment(tx_ref: $txRef) {
+    status
+  }
+}
