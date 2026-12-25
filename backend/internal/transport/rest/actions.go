@@ -31,6 +31,15 @@ import (
 // authenticated by the shared X-Webhook-Secret header, which is what makes the session
 // variables trustworthy: only Hasura, having verified the caller's JWT, can send them.
 
+const refreshCookieName = "refresh_token"
+
+// setRefreshCookie / clearing use identical attributes so the browser treats them as the same
+// cookie. Hasura forwards the Set-Cookie header to the browser.
+func setRefreshCookie(c *gin.Context, value string, maxAge int) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(refreshCookieName, value, maxAge, "/", "", true, true)
+}
+
 const (
 	actionBodyLimit   = 1 << 20
 	uploadBodyLimit   = 9 << 20 // 5 MB image as base64 is ~6.7 MB, plus the envelope

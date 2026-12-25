@@ -37,7 +37,7 @@ flowchart LR
 | Area | State |
 | --- | --- |
 | Register, login, refresh (rotating), logout, password reset | Implemented, tested |
-| Rate limiting, CORS, request IDs, structured logs, health probes | Implemented, tested |
+| Rate limiting, request IDs, structured logs, health probes | Implemented, tested |
 | Recipe creation with images; delete image; choose featured image | Implemented, tested |
 | Premium recipe purchase via Chapa (initiate, webhook, verify) | Implemented, tested against a fake Chapa HTTP server |
 | Welcome / purchase emails via Hasura event triggers | Implemented, tested |
@@ -75,25 +75,16 @@ delivered images are plain `res.cloudinary.com` HTTPS URLs.
 
 ## API
 
-Base URL `http://localhost:8081`. All routes are versioned under `/api/v1`; the machine
-readable contract is [backend/api/openapi.yaml](backend/api/openapi.yaml). Authenticated
-routes need `Authorization: Bearer <access token>`.
+The Go service is not called by browsers. Hasura calls it: every client request goes to
+Hasura's GraphQL API, and the custom operations (login, register, refresh, logout, password
+reset, image upload and delete, payments) are Hasura **actions** that Hasura forwards to the
+routes below. The action list and their arguments are in [docs/hasura.md](docs/hasura.md).
 
 | Method & path | Auth | Purpose |
 | --- | --- | --- |
-| `POST /api/v1/auth/register` | – | `{name, email, password}` → 201 / 400 / 409 |
-| `POST /api/v1/auth/login` | – | `{email, password}` → `{access_token}` + `refresh_token` cookie |
-| `POST /api/v1/auth/refresh` | cookie | New access token; **rotates** the refresh cookie |
-| `POST /api/v1/auth/logout` | cookie | Ends the session |
-| `POST /api/v1/auth/forgot-password` | – | `{email}` → always 200 (no account enumeration) |
-| `POST /api/v1/auth/reset-password` | – | `{token, password}`; single use, revokes all sessions |
-| `POST /api/v1/recipes` | user | Multipart: `title`, `description`, `images` (1–10 JPEG/PNG/WebP, ≤ 5 MB each) → 201 `{recipe}` |
-| `DELETE /api/v1/recipes/:recipe_id/images/:image_id` | owner | Deletes the image and its stored file |
-| `PUT /api/v1/recipes/:recipe_id/images/:image_id/featured` | owner | Sets the featured image |
-| `POST /api/v1/payments` | user | `{recipe_id}` → `{checkout_url}`; price is looked up server-side |
-| `POST /api/v1/payments/:tx_ref/verify` | buyer | Confirms the buyer's own purchase with Chapa |
+| `POST /actions/<name>` | `X-Webhook-Secret` | Hasura actions (session variables arrive from Hasura) |
 | `POST /api/v1/webhooks/chapa` | Chapa signature | Chapa notifications (outcome always re-verified with Chapa) |
-| `POST /api/v1/webhooks/hasura/user-registered`, `…/purchase-confirmed` | `X-Webhook-Secret` | Hasura event triggers → emails |
+| `POST /api/v1/webhooks/hasura/{user-registered,purchase-confirmed,cleanup-expired-tokens}` | `X-Webhook-Secret` | Hasura event and cron triggers |
 | `GET /healthz`, `GET /readyz` | – | Liveness / readiness (unversioned; Hasura reachable) |
 
 Request bodies other than uploads are limited to 1 MiB (413 `payload_too_large`).
@@ -107,7 +98,7 @@ panics), has the same body:
 {"error": {"code": "email_taken", "message": "email already registered", "request_id": "3f9c0a1b2d4e5f60"}}
 ```
 
-Branch on `code` (stable, listed in the OpenAPI `Error` schema); `message` is for humans.
+Branch on `code` (stable; the codes are listed in `transport/rest/errors.go`); `message` is for humans.
 `request_id` equals the `X-Request-ID` response header and the server log line. Internal
 failures are always `500 internal_error` with a generic message; the cause is only logged.
 
@@ -170,7 +161,6 @@ adapters**.
 ```
 backend/
   cmd/server/              main: config, logging, signals -> app.Run
-  api/openapi.yaml         API contract
   internal/
     app/                   composition root: builds adapters + services, runs the server
     config/                environment loading + validation (fail fast)

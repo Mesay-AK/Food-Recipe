@@ -55,7 +55,6 @@ func RequestLogger() gin.HandlerFunc {
 			slog.Int("status", status),
 			slog.Duration("duration", time.Since(start)),
 			slog.String("client_ip", c.ClientIP()),
-			slog.String("user_id", c.GetString(CtxUserID)),
 		)
 	}
 }

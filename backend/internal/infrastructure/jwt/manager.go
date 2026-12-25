@@ -97,11 +97,6 @@ func (m *Manager) issue(key []byte, ttl time.Duration, u domain.User) (string, e
 	return signed, nil
 }
 
-// ParseAccess validates an access token's signature, algorithm, issuer and expiry.
-func (m *Manager) ParseAccess(tokenString string) (domain.Principal, error) {
-	return parse(tokenString, m.access)
-}
-
 // ParseRefresh does the same for refresh tokens.
 func (m *Manager) ParseRefresh(tokenString string) (domain.Principal, error) {
 	return parse(tokenString, m.refresh)

@@ -55,14 +55,12 @@ func Build(ctx context.Context, cfg *config.Config) (http.Handler, error) {
 	// Transport.
 	return rest.NewRouter(rest.Options{
 		TrustedProxies:      cfg.TrustedProxies,
-		CORSAllowedOrigins:  cfg.CORSAllowedOrigins,
 		HasuraWebhookSecret: cfg.HasuraWebhookSecret,
 	}, rest.Deps{
 		Auth:          authSvc,
 		Payments:      paymentSvc,
 		Recipes:       recipe.NewService(db, objects),
 		Notifications: notification.NewService(mail, db),
-		Tokens:        tokens,
 		Ready:         db,
 	})
 }

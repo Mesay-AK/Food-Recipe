@@ -183,29 +183,6 @@ func (m *MemDB) UpdateUserPassword(_ context.Context, userID, hash string) error
 
 // ---- recipes ----
 
-func (m *MemDB) InsertRecipeWithImages(_ context.Context, r domain.Recipe) (domain.Recipe, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if err := m.failure("InsertRecipeWithImages"); err != nil {
-		return domain.Recipe{}, err
-	}
-	r.ID = m.id()
-	if r.Price == "" {
-		r.Price = "0"
-	}
-	imgs := make([]domain.RecipeImage, len(r.Images))
-	for i, img := range r.Images {
-		img.ID, img.RecipeID = m.id(), r.ID
-		m.Images[img.ID] = img
-		imgs[i] = img
-	}
-	r.Images = imgs
-	stored := r
-	stored.Images = nil
-	m.Recipes[r.ID] = stored
-	return r, nil
-}
-
 func (m *MemDB) GetRecipeImageWithOwner(_ context.Context, id int) (domain.RecipeImage, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -223,21 +200,6 @@ func (m *MemDB) GetRecipe(_ context.Context, id int) (domain.Recipe, error) {
 		return r, nil
 	}
 	return domain.Recipe{}, domain.ErrNotFound
-}
-
-func (m *MemDB) UpdateFeaturedImage(_ context.Context, recipeID, imageID int) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if img, ok := m.Images[imageID]; !ok || img.RecipeID != recipeID {
-		return domain.ErrNotFound
-	}
-	for id, img := range m.Images {
-		if img.RecipeID == recipeID {
-			img.IsFeatured = id == imageID
-			m.Images[id] = img
-		}
-	}
-	return nil
 }
 
 func (m *MemDB) DeleteRecipeImage(_ context.Context, id int) error {

@@ -236,27 +236,6 @@ func TestRecipeQueries(t *testing.T) {
 	}
 }
 
-func TestUpdateFeaturedImageFilters(t *testing.T) {
-	c, got := fakeHasura(t, `{"data":{"set":{"affected_rows":1},"unset":{"affected_rows":2}}}`)
-	if err := c.UpdateFeaturedImage(bg, 3, 9); err != nil {
-		t.Fatal(err)
-	}
-	target, _ := json.Marshal(got.vars["target"])
-	others, _ := json.Marshal(got.vars["others"])
-	// The new featured image must belong to the recipe, and "others" must exclude it.
-	if !strings.Contains(string(target), `"recipe_id"`) || !strings.Contains(string(target), `9`) || !strings.Contains(string(target), `3`) {
-		t.Errorf("target filter: %s", target)
-	}
-	if !strings.Contains(string(others), `"_neq":9`) || !strings.Contains(string(others), `"recipe_id"`) {
-		t.Errorf("others filter: %s", others)
-	}
-
-	c, _ = fakeHasura(t, `{"data":{"set":{"affected_rows":0},"unset":{"affected_rows":2}}}`)
-	if err := c.UpdateFeaturedImage(bg, 3, 999); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("image from another recipe must be rejected: %v", err)
-	}
-}
-
 func TestDeleteRecipeImage(t *testing.T) {
 	c, _ := fakeHasura(t, `{"data":{"delete_recipe_images":{"affected_rows":1}}}`)
 	if err := c.DeleteRecipeImage(bg, 9); err != nil {
@@ -265,22 +244,6 @@ func TestDeleteRecipeImage(t *testing.T) {
 	c, _ = fakeHasura(t, `{"data":{"delete_recipe_images":{"affected_rows":0}}}`)
 	if err := c.DeleteRecipeImage(bg, 9); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("%v", err)
-	}
-}
-
-func TestInsertRecipeWithImages(t *testing.T) {
-	c, got := fakeHasura(t, `{"data":{"insert_recipes_one":{"id":1,"recipe_images":[{"id":10,"image_url":"https://x/a.jpg","is_featured":true}]}}}`)
-	out, err := c.InsertRecipeWithImages(bg, domain.Recipe{
-		OwnerID: "u1", Title: "T", Description: "D",
-		Images: []domain.RecipeImage{{URL: "https://x/a.jpg", IsFeatured: true}},
-	})
-	if err != nil || out.ID != 1 || out.Title != "T" || len(out.Images) != 1 || out.Images[0].ID != 10 || out.Images[0].RecipeID != 1 {
-		t.Fatalf("%+v %v", out, err)
-	}
-	obj := got.vars["object"].(map[string]interface{})
-	imgs := obj["recipe_images"].(map[string]interface{})["data"].([]interface{})
-	if obj["user_id"] != "u1" || len(imgs) != 1 || imgs[0].(map[string]interface{})["is_featured"] != true {
-		t.Fatalf("%v", obj)
 	}
 }
 

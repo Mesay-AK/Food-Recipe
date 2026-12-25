@@ -182,10 +182,3 @@ Events are delivered at least once and retried on failure, so the handlers retur
 (5xx) when something transient breaks (mail server down) and are written to tolerate a repeat.
 
 Remember also: the Chapa dashboard's webhook URL is `https://<host>/api/v1/webhooks/chapa`.
-
-## What is left
-
-The Go REST routes `/api/v1/auth/*`, `/recipes*` and `/payments*` still exist next to the
-actions, but nothing uses them any more: the frontend talks to the actions. They are removed
-in a follow-up so the Go service has a single, smaller surface (actions, event webhooks and the
-Chapa webhook).

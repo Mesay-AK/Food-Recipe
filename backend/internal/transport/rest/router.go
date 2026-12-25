@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"food-recipe/internal/domain"
 	"food-recipe/internal/service/auth"
@@ -18,7 +17,6 @@ import (
 	"food-recipe/internal/transport/rest/apierror"
 	"food-recipe/internal/transport/rest/middleware"
 
-	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 )
 
@@ -42,9 +40,7 @@ type PaymentService interface {
 }
 
 type RecipeService interface {
-	Create(ctx context.Context, in recipe.CreateInput) (domain.Recipe, error)
 	DeleteImage(ctx context.Context, userID string, recipeID, imageID int) error
-	SetFeatured(ctx context.Context, userID string, recipeID, imageID int) error
 	AddImage(ctx context.Context, userID string, recipeID int, up recipe.Upload) (domain.RecipeImage, error)
 }
 
@@ -64,7 +60,6 @@ type Deps struct {
 	Payments      PaymentService
 	Recipes       RecipeService
 	Notifications NotificationService
-	Tokens        middleware.AccessTokenParser
 	Ready         Pinger
 }
 
@@ -74,9 +69,6 @@ type Options struct {
 	// this Gin would trust it from anyone, letting clients spoof their IP and defeat
 	// rate limiting.
 	TrustedProxies []string
-	// CORSAllowedOrigins are exact origins allowed to call the API from a browser.
-	// Empty disables CORS.
-	CORSAllowedOrigins []string
 	// HasuraWebhookSecret authenticates Hasura event-trigger calls.
 	HasuraWebhookSecret string
 }
@@ -101,17 +93,6 @@ func NewRouter(opts Options, deps Deps) (http.Handler, error) {
 		return nil, fmt.Errorf("invalid trusted proxies: %w", err)
 	}
 
-	if len(opts.CORSAllowedOrigins) > 0 {
-		router.Use(cors.New(cors.Config{
-			AllowOrigins:     opts.CORSAllowedOrigins,
-			AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-			AllowHeaders:     []string{"Authorization", "Content-Type", "X-Request-ID"},
-			ExposeHeaders:    []string{"X-Request-ID", "Retry-After"},
-			AllowCredentials: true, // the refresh token travels in a cookie
-			MaxAge:           12 * time.Hour,
-		}))
-	}
-
 	// Operational probes (unversioned). Liveness: the process is up. Readiness: its
 	// dependency (the database layer) is reachable.
 	router.GET("/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
@@ -126,15 +107,6 @@ func NewRouter(opts Options, deps Deps) (http.Handler, error) {
 
 	v1 := router.Group(APIPrefix)
 
-	// Authentication. Public routes are rate limited per client IP.
-	authRoutes := v1.Group("/auth")
-	authRoutes.POST("/register", middleware.RateLimit(2*time.Minute, 5), s.register)
-	authRoutes.POST("/login", middleware.RateLimit(12*time.Second, 5), s.login)
-	authRoutes.POST("/refresh", middleware.RateLimit(2*time.Second, 10), s.refresh)
-	authRoutes.POST("/logout", s.logout)
-	authRoutes.POST("/forgot-password", middleware.RateLimit(20*time.Minute, 3), s.forgotPassword)
-	authRoutes.POST("/reset-password", middleware.RateLimit(time.Minute, 5), s.resetPassword)
-
 	// Callers other than browsers: each authenticates itself.
 	webhooks := v1.Group("/webhooks")
 	webhooks.POST("/chapa", s.chapaWebhook) // HMAC signature, checked in the handler
@@ -146,14 +118,6 @@ func NewRouter(opts Options, deps Deps) (http.Handler, error) {
 	// Hasura actions: the GraphQL mutations login, upload_recipe_image, ... are handled here.
 	// Hasura calls these with the shared secret and tells us who the caller is.
 	s.registerActions(router, opts)
-
-	// Authenticated users.
-	authed := v1.Group("", middleware.RequireAuth(deps.Tokens))
-	authed.POST("/recipes", s.createRecipe)
-	authed.DELETE("/recipes/:recipe_id/images/:image_id", s.deleteRecipeImage)
-	authed.PUT("/recipes/:recipe_id/images/:image_id/featured", s.setFeaturedImage)
-	authed.POST("/payments", s.initiatePayment)
-	authed.POST("/payments/:tx_ref/verify", s.verifyPayment)
 
 	return router, nil
 }

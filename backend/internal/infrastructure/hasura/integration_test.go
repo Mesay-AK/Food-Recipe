@@ -144,13 +144,10 @@ func newPerson(t *testing.T, db *hasura.Client, tokens *jwt.Manager, name string
 
 func newRecipe(t *testing.T, db *hasura.Client, owner person, title, price string) domain.Recipe {
 	t.Helper()
-	r, err := db.InsertRecipeWithImages(bg, domain.Recipe{OwnerID: owner.user.ID, Title: title, Description: "d", Images: []domain.RecipeImage{
+	r := insertRecipe(t, owner.user.ID, title, []domain.RecipeImage{
 		{URL: "https://res.cloudinary.com/demo/image/upload/v1/a.jpg", IsFeatured: true},
 		{URL: "https://res.cloudinary.com/demo/image/upload/v1/b.jpg"},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	})
 	if price != "" {
 		gql(t, "admin", `mutation($id:Int!,$p:numeric){update_recipes_by_pk(pk_columns:{id:$id},_set:{price:$p}){id}}`, map[string]any{"id": r.ID, "p": price}).ok(t)
 	}
@@ -268,17 +265,11 @@ func TestAdapter_RecipesImagesAndPurchases(t *testing.T) {
 		t.Fatalf("image: %+v %q %v", img, owner, err)
 	}
 
-	// Featured switch: exactly one featured image afterwards.
-	if err := db.UpdateFeaturedImage(bg, r.ID, r.Images[1].ID); err != nil {
-		t.Fatal(err)
-	}
+	// Featured switch (a DB trigger): exactly one image is featured afterwards.
+	gql(t, "admin", `mutation($id:Int!){update_recipe_images_by_pk(pk_columns:{id:$id},_set:{is_featured:true}){id}}`, map[string]any{"id": r.Images[1].ID}).ok(t)
 	res := gql(t, "admin", `query($id:Int!){recipe_images(where:{recipe_id:{_eq:$id},is_featured:{_eq:true}}){id}}`, map[string]any{"id": r.ID}).ok(t)
 	if res.rows(t, "recipe_images") != 1 {
 		t.Fatal("exactly one image must be featured")
-	}
-	other := newRecipe(t, db, chef, "Other", "")
-	if err := db.UpdateFeaturedImage(bg, r.ID, other.Images[0].ID); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("an image from another recipe must be refused: %v", err)
 	}
 	if err := db.DeleteRecipeImage(bg, r.Images[0].ID); err != nil {
 		t.Fatal(err)
@@ -894,4 +885,34 @@ func TestComputedFields(t *testing.T) {
 	}
 	// ...and the computed fields do not widen what is exposed: still no email or password.
 	gql(t, "", `query($id:uuid!){ users_by_pk(id:$id){ email } }`, map[string]any{"id": chef.user.ID}).denied(t, "reading an email")
+}
+
+// insertRecipe creates a recipe (with its photos) as the admin would, the way a recipe
+// reaches the database now that clients write through Hasura directly.
+func insertRecipe(t *testing.T, ownerID, title string, images []domain.RecipeImage) domain.Recipe {
+	t.Helper()
+	imgs := make([]map[string]any, 0, len(images))
+	for _, im := range images {
+		imgs = append(imgs, map[string]any{"image_url": im.URL, "is_featured": im.IsFeatured})
+	}
+	res := gql(t, "admin", `mutation($o: recipes_insert_input!) {
+		insert_recipes_one(object: $o) { id recipe_images(order_by:{id:asc}) { id recipe_id image_url is_featured } }
+	}`, map[string]any{"o": map[string]any{"user_id": ownerID, "title": title, "description": "d", "recipe_images": map[string]any{"data": imgs}}}).ok(t)
+	var out struct {
+		ID           int
+		RecipeImages []struct {
+			ID         int    `json:"id"`
+			RecipeID   int    `json:"recipe_id"`
+			URL        string `json:"image_url"`
+			IsFeatured bool   `json:"is_featured"`
+		} `json:"recipe_images"`
+	}
+	if err := json.Unmarshal(res.Data["insert_recipes_one"], &out); err != nil {
+		t.Fatal(err)
+	}
+	r := domain.Recipe{ID: out.ID, OwnerID: ownerID, Title: title}
+	for _, im := range out.RecipeImages {
+		r.Images = append(r.Images, domain.RecipeImage{ID: im.ID, RecipeID: im.RecipeID, URL: im.URL, IsFeatured: im.IsFeatured})
+	}
+	return r
 }

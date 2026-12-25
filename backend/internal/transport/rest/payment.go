@@ -9,46 +9,9 @@ import (
 
 	"food-recipe/internal/domain"
 	"food-recipe/internal/transport/rest/apierror"
-	"food-recipe/internal/transport/rest/middleware"
 
 	"github.com/gin-gonic/gin"
 )
-
-type initiatePaymentRequest struct {
-	RecipeID int `json:"recipe_id" binding:"required,gt=0"`
-}
-
-// initiatePayment starts a purchase of a recipe for the authenticated user. Price, buyer
-// and payment reference are all decided server-side.
-func (s *Server) initiatePayment(c *gin.Context) {
-	var req initiatePaymentRequest
-	if err := bindJSON(c, &req); err != nil {
-		badRequest(c, err, "recipe_id is required")
-		return
-	}
-	started, err := s.deps.Payments.StartPurchase(c.Request.Context(), c.GetString(middleware.CtxUserID), req.RecipeID)
-	if err != nil {
-		respondError(c, err,
-			withNotFound("Recipe not found"),
-			withFallback(http.StatusBadGateway, apierror.PaymentProvider, "Could not start payment"))
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"checkout_url": started.CheckoutURL, "tx_ref": started.TxRef})
-}
-
-// verifyPayment lets the buyer confirm their own purchase after returning from the
-// payment page. A missing and a foreign reference both read as 404 so references can't
-// be probed.
-func (s *Server) verifyPayment(c *gin.Context) {
-	status, err := s.deps.Payments.VerifyForUser(c.Request.Context(), c.GetString(middleware.CtxUserID), c.Param("tx_ref"))
-	if err != nil {
-		respondError(c, err,
-			withNotFound("Purchase not found"),
-			withFallback(http.StatusBadGateway, apierror.PaymentProvider, "Could not verify payment"))
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"status": status})
-}
 
 // chapaWebhook receives Chapa's payment notifications. The body is only used to learn
 // which tx_ref to look at; the outcome always comes from asking Chapa.

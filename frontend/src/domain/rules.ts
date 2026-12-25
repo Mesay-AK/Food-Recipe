@@ -1,4 +1,4 @@
-// Input rules, mirroring the backend (see backend/api/openapi.yaml). The server is the
+// Input rules, mirroring the backend (see backend/internal/domain). The server is the
 // authority and repeats every check; these exist so people get instant, specific
 // feedback instead of a round trip.
 

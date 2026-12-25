@@ -134,7 +134,6 @@ func newStack(t *testing.T) *stack {
 		Payments:      payment.NewService(db, chapa.New(chapa.Config{SecretKey: "sk", WebhookSecret: "w", BaseURL: fc.srv.URL}), payment.Config{ReturnURL: "https://x.test/return"}),
 		Recipes:       recipe.NewService(db, objects),
 		Notifications: notification.NewService(mail, db),
-		Tokens:        tokens,
 		Ready:         db,
 	})
 	if err != nil {
@@ -443,10 +442,7 @@ func TestActions_BuyingARecipeThroughHasura(t *testing.T) {
 	chef := signUp(t, s, "Chef")
 	buyer := signUp(t, s, "Buyer")
 
-	r, err := s.db.InsertRecipeWithImages(bg(), domain.Recipe{OwnerID: chef.id, Title: "Premium Dish", Images: []domain.RecipeImage{{URL: "https://res.cloudinary.com/d/image/upload/v1/a.jpg", IsFeatured: true}}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := insertRecipe(t, chef.id, "Premium Dish", []domain.RecipeImage{{URL: "https://res.cloudinary.com/d/image/upload/v1/a.jpg", IsFeatured: true}})
 	call(t, "admin", "", `mutation($id:Int!){ update_recipes_by_pk(pk_columns:{id:$id}, _set:{price:"150"}){ id } insert_recipe_steps_one(object:{recipe_id:$id, position:1, instruction:"Secret method"}){ id } }`, map[string]any{"id": r.ID}).ok(t)
 
 	readSteps := func(token string) int {
@@ -533,10 +529,7 @@ func TestEvents_PurchaseEmailOnlyWhenPaymentSucceeds(t *testing.T) {
 	s := newStack(t)
 	chef := signUp(t, s, "Chef")
 	buyer := signUp(t, s, "Buyer")
-	r, err := s.db.InsertRecipeWithImages(bg(), domain.Recipe{OwnerID: chef.id, Title: "Event Dish"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := insertRecipe(t, chef.id, "Event Dish", nil)
 	call(t, "admin", "", `mutation($id:Int!){ update_recipes_by_pk(pk_columns:{id:$id}, _set:{price:"99"}){ id } }`, map[string]any{"id": r.ID}).ok(t)
 	boughtMail := func() int {
 		n := 0
@@ -652,4 +645,34 @@ func TestMetadata_IsConsistentAndDeclaresEverythingWeRely(t *testing.T) {
 			t.Errorf("metadata does not declare %q", want)
 		}
 	}
+}
+
+// insertRecipe creates a recipe (with its photos) as the admin would, the way a recipe
+// reaches the database now that clients write through Hasura directly.
+func insertRecipe(t *testing.T, ownerID, title string, images []domain.RecipeImage) domain.Recipe {
+	t.Helper()
+	imgs := make([]map[string]any, 0, len(images))
+	for _, im := range images {
+		imgs = append(imgs, map[string]any{"image_url": im.URL, "is_featured": im.IsFeatured})
+	}
+	res := call(t, "admin", "", `mutation($o: recipes_insert_input!) {
+		insert_recipes_one(object: $o) { id recipe_images(order_by:{id:asc}) { id recipe_id image_url is_featured } }
+	}`, map[string]any{"o": map[string]any{"user_id": ownerID, "title": title, "description": "d", "recipe_images": map[string]any{"data": imgs}}}).ok(t)
+	var out struct {
+		ID           int
+		RecipeImages []struct {
+			ID         int    `json:"id"`
+			RecipeID   int    `json:"recipe_id"`
+			URL        string `json:"image_url"`
+			IsFeatured bool   `json:"is_featured"`
+		} `json:"recipe_images"`
+	}
+	if err := json.Unmarshal(res.Data["insert_recipes_one"], &out); err != nil {
+		t.Fatal(err)
+	}
+	r := domain.Recipe{ID: out.ID, OwnerID: ownerID, Title: title}
+	for _, im := range out.RecipeImages {
+		r.Images = append(r.Images, domain.RecipeImage{ID: im.ID, RecipeID: im.RecipeID, URL: im.URL, IsFeatured: im.IsFeatured})
+	}
+	return r
 }

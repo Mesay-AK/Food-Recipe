@@ -10,9 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"food-recipe/internal/domain"
 	"food-recipe/internal/pkg/secret"
@@ -21,8 +19,6 @@ import (
 const (
 	MaxImagesPerRecipe = 10
 	MaxImageBytes      = 5 << 20
-	maxTitleLen        = 150
-	maxDescriptionLen  = 5000
 	cleanupTimeout     = 30 * time.Second
 )
 
@@ -34,13 +30,9 @@ var allowedImageTypes = map[string]string{
 
 // Store is the persistence the service needs.
 type Store interface {
-	// InsertRecipeWithImages stores the recipe and its images atomically and returns
-	// them with their generated ids.
-	InsertRecipeWithImages(ctx context.Context, r domain.Recipe) (domain.Recipe, error)
 	GetRecipe(ctx context.Context, recipeID int) (domain.Recipe, error)
 	// GetRecipeImageWithOwner returns an image and the id of the owner of its recipe.
 	GetRecipeImageWithOwner(ctx context.Context, imageID int) (domain.RecipeImage, string, error)
-	UpdateFeaturedImage(ctx context.Context, recipeID, imageID int) error
 	DeleteRecipeImage(ctx context.Context, imageID int) error
 	InsertRecipeImage(ctx context.Context, recipeID int, imageURL string, featured bool) (domain.RecipeImage, error)
 	CountRecipeImages(ctx context.Context, recipeID int) (int, error)
@@ -62,14 +54,6 @@ type Upload struct {
 	Size    int64 // size declared by the client; only used for early rejection
 }
 
-// CreateInput is a request to publish a recipe. The first image is the featured one.
-type CreateInput struct {
-	OwnerID     string
-	Title       string
-	Description string
-	Images      []Upload
-}
-
 type Service struct {
 	store   Store
 	objects Objects
@@ -77,53 +61,6 @@ type Service struct {
 
 func NewService(store Store, objects Objects) *Service {
 	return &Service{store: store, objects: objects}
-}
-
-// Create validates and uploads the images and creates the recipe. If anything fails,
-// images already uploaded are removed so no orphaned objects are left behind.
-func (s *Service) Create(ctx context.Context, in CreateInput) (domain.Recipe, error) {
-	title, description := strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
-	switch {
-	case title == "" || utf8.RuneCountInString(title) > maxTitleLen:
-		return domain.Recipe{}, domain.Invalid("title is required (max %d characters)", maxTitleLen)
-	case utf8.RuneCountInString(description) > maxDescriptionLen:
-		return domain.Recipe{}, domain.Invalid("description too long (max %d characters)", maxDescriptionLen)
-	case len(in.Images) == 0:
-		return domain.Recipe{}, domain.Invalid("at least one image is required")
-	case len(in.Images) > MaxImagesPerRecipe:
-		return domain.Recipe{}, domain.Invalid("at most %d images are allowed", MaxImagesPerRecipe)
-	}
-
-	var uploaded []domain.RecipeImage
-	cleanup := func() {
-		// The request may already be cancelled (that's often why we're here), but the
-		// orphaned objects still have to go.
-		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
-		defer cancel()
-		for _, img := range uploaded {
-			if err := s.objects.Delete(cctx, img.URL); err != nil {
-				slog.Error("cleanup of uploaded image failed", "url", img.URL, "error", err)
-			}
-		}
-	}
-
-	for i, up := range in.Images {
-		url, err := s.putImage(ctx, in.OwnerID, up)
-		if err != nil {
-			cleanup()
-			return domain.Recipe{}, err
-		}
-		uploaded = append(uploaded, domain.RecipeImage{URL: url, IsFeatured: i == 0})
-	}
-
-	recipe, err := s.store.InsertRecipeWithImages(ctx, domain.Recipe{
-		OwnerID: in.OwnerID, Title: title, Description: description, Images: uploaded,
-	})
-	if err != nil {
-		cleanup()
-		return domain.Recipe{}, err
-	}
-	return recipe, nil
 }
 
 // AddImage attaches one more photo to an existing recipe on behalf of userID. The first
@@ -247,25 +184,4 @@ func (s *Service) DeleteImage(ctx context.Context, userID string, recipeID, imag
 		return err
 	}
 	return s.store.DeleteRecipeImage(ctx, imageID)
-}
-
-// SetFeatured makes imageID the featured image of recipeID, provided userID owns the
-// recipe and the image belongs to it.
-func (s *Service) SetFeatured(ctx context.Context, userID string, recipeID, imageID int) error {
-	recipe, err := s.store.GetRecipe(ctx, recipeID)
-	if err != nil {
-		return err
-	}
-	if recipe.OwnerID != userID {
-		return domain.ErrForbidden
-	}
-
-	img, _, err := s.store.GetRecipeImageWithOwner(ctx, imageID)
-	if err != nil {
-		return err
-	}
-	if img.RecipeID != recipeID {
-		return domain.ErrNotFound
-	}
-	return s.store.UpdateFeaturedImage(ctx, recipeID, imageID)
 }
