@@ -42,6 +42,8 @@ type Store interface {
 	GetRecipeImageWithOwner(ctx context.Context, imageID int) (domain.RecipeImage, string, error)
 	UpdateFeaturedImage(ctx context.Context, recipeID, imageID int) error
 	DeleteRecipeImage(ctx context.Context, imageID int) error
+	InsertRecipeImage(ctx context.Context, recipeID int, imageURL string, featured bool) (domain.RecipeImage, error)
+	CountRecipeImages(ctx context.Context, recipeID int) (int, error)
 }
 
 // Objects is the image store.
@@ -122,6 +124,43 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (domain.Recipe, er
 		return domain.Recipe{}, err
 	}
 	return recipe, nil
+}
+
+// AddImage attaches one more photo to an existing recipe on behalf of userID. The first
+// photo of a recipe becomes its cover. The file is removed again if the row cannot be saved,
+// so a failure never leaves an orphaned upload behind.
+func (s *Service) AddImage(ctx context.Context, userID string, recipeID int, up Upload) (domain.RecipeImage, error) {
+	recipe, err := s.store.GetRecipe(ctx, recipeID)
+	if err != nil {
+		return domain.RecipeImage{}, err
+	}
+	if recipe.OwnerID != userID {
+		return domain.RecipeImage{}, domain.ErrForbidden
+	}
+	count, err := s.store.CountRecipeImages(ctx, recipeID)
+	if err != nil {
+		return domain.RecipeImage{}, err
+	}
+	// Checked before uploading so a full recipe does not cost a Cloudinary round trip. Two
+	// simultaneous uploads can both pass; one extra photo is harmless.
+	if count >= MaxImagesPerRecipe {
+		return domain.RecipeImage{}, domain.Invalid("a recipe can have at most %d photos", MaxImagesPerRecipe)
+	}
+
+	url, err := s.putImage(ctx, userID, up)
+	if err != nil {
+		return domain.RecipeImage{}, err
+	}
+	img, err := s.store.InsertRecipeImage(ctx, recipeID, url, count == 0)
+	if err != nil {
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+		defer cancel()
+		if derr := s.objects.Delete(cctx, url); derr != nil {
+			slog.Error("cleanup of uploaded image failed", "url", url, "error", derr)
+		}
+		return domain.RecipeImage{}, err
+	}
+	return img, nil
 }
 
 // putImage validates one image and streams it to the object store. The content type is

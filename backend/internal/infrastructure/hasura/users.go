@@ -191,3 +191,25 @@ func (c *Client) UpdateUserPassword(ctx context.Context, userID, passwordHash st
 	}
 	return nil
 }
+
+// DeleteExpiredTokens removes refresh tokens and password-reset requests that can no longer
+// be used, and returns how many rows went. Both are removed in one Hasura transaction.
+func (c *Client) DeleteExpiredTokens(ctx context.Context) (int, error) {
+	const q = `
+		mutation ($now: timestamptz!) {
+			sessions: delete_refresh_tokens(where: {expires_at: {_lt: $now}}) { affected_rows }
+			resets: delete_reset_requests(where: {expiration_time: {_lt: $now}}) { affected_rows }
+		}`
+	var res struct {
+		Sessions struct {
+			AffectedRows int `json:"affected_rows"`
+		} `json:"sessions"`
+		Resets struct {
+			AffectedRows int `json:"affected_rows"`
+		} `json:"resets"`
+	}
+	if err := c.query(ctx, q, map[string]interface{}{"now": time.Now().UTC()}, &res); err != nil {
+		return 0, fmt.Errorf("deleting expired tokens: %w", err)
+	}
+	return res.Sessions.AffectedRows + res.Resets.AffectedRows, nil
+}

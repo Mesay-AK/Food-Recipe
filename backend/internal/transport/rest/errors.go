@@ -57,34 +57,42 @@ func withFallback(status int, code, message string) ErrorOption {
 	return func(c *errConfig) { c.fallback = &rule{status: status, code: code, message: message} }
 }
 
-// respondError writes the standard error response for err.
-func respondError(c *gin.Context, err error, opts ...ErrorOption) {
+// problemFor decides how err is shown to a client: the matching rule (with the error's
+// client-safe detail as the message when it has one), or the internal-error fallback. The
+// second result is true for unmapped errors, which the caller must log: their text is never
+// sent. REST responses and Hasura action errors both use it, so a domain error means the
+// same thing on every surface.
+func problemFor(err error, opts ...ErrorOption) (rule, bool) {
 	var cfg errConfig
 	for _, o := range opts {
 		o(&cfg)
 	}
-
 	for _, r := range rules {
 		if !errors.Is(err, r.target) {
 			continue
 		}
-		message := r.message
 		if detail := domain.Detail(err); detail != "" {
-			message = detail
+			r.message = detail
 		} else if r.target == domain.ErrNotFound && cfg.notFound != "" {
-			message = cfg.notFound
+			r.message = cfg.notFound
 		}
-		apierror.Write(c, r.status, r.code, message)
-		return
+		return r, false
 	}
-
 	internal := rule{status: http.StatusInternalServerError, code: apierror.Internal, message: "Internal server error"}
 	if cfg.fallback != nil {
 		internal = *cfg.fallback
 	}
-	slog.ErrorContext(c.Request.Context(), "request failed",
-		"error", err, "method", c.Request.Method, "path", c.FullPath(), "status", internal.status)
-	apierror.Write(c, internal.status, internal.code, internal.message)
+	return internal, true
+}
+
+// respondError writes the standard error response for err.
+func respondError(c *gin.Context, err error, opts ...ErrorOption) {
+	r, unexpected := problemFor(err, opts...)
+	if unexpected {
+		slog.ErrorContext(c.Request.Context(), "request failed",
+			"error", err, "method", c.Request.Method, "path", c.FullPath(), "status", r.status)
+	}
+	apierror.Write(c, r.status, r.code, r.message)
 }
 
 // badRequest answers a body or parameter that could not be read. A body over the size

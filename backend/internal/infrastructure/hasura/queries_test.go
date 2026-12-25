@@ -283,3 +283,36 @@ func TestInsertRecipeWithImages(t *testing.T) {
 		t.Fatalf("%v", obj)
 	}
 }
+
+func TestInsertRecipeImageAndCount(t *testing.T) {
+	c, got := fakeHasura(t, `{"data":{"insert_recipe_images_one":{"id":7,"recipe_id":3,"image_url":"https://res.cloudinary.com/d/image/upload/v1/a.jpg","is_featured":true}}}`)
+	img, err := c.InsertRecipeImage(bg, 3, "https://res.cloudinary.com/d/image/upload/v1/a.jpg", true)
+	if err != nil || img.ID != 7 || img.RecipeID != 3 || !img.IsFeatured {
+		t.Fatalf("%+v %v", img, err)
+	}
+	obj := got.vars["object"].(map[string]interface{})
+	if obj["recipe_id"] != float64(3) || obj["is_featured"] != true {
+		t.Fatalf("%v", obj)
+	}
+
+	c, got = fakeHasura(t, `{"data":{"recipe_images_aggregate":{"aggregate":{"count":4}}}}`)
+	if n, err := c.CountRecipeImages(bg, 3); err != nil || n != 4 {
+		t.Fatalf("%d %v", n, err)
+	}
+	jsonEq(t, "where", got.vars["where"], map[string]interface{}{"recipe_id": map[string]interface{}{"_eq": 3}})
+}
+
+func TestDeleteExpiredTokens(t *testing.T) {
+	c, got := fakeHasura(t, `{"data":{"sessions":{"affected_rows":2},"resets":{"affected_rows":1}}}`)
+	n, err := c.DeleteExpiredTokens(bg)
+	if err != nil || n != 3 {
+		t.Fatalf("%d %v", n, err)
+	}
+	// Both tables, and only rows already past their expiry.
+	if !strings.Contains(got.query, "delete_refresh_tokens") || !strings.Contains(got.query, "delete_reset_requests") || !strings.Contains(got.query, "_lt") {
+		t.Fatalf("%s", got.query)
+	}
+	if _, ok := got.vars["now"]; !ok {
+		t.Fatal("the cut-off time must be a variable")
+	}
+}

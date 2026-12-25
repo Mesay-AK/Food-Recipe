@@ -112,7 +112,7 @@ func newHarness(t *testing.T, origins ...string) *harness {
 		Auth:          authSvc,
 		Payments:      payment.NewService(db, gateway, payment.Config{ReturnURL: "https://x.test/done"}),
 		Recipes:       recipe.NewService(db, objects),
-		Notifications: notification.NewService(mail),
+		Notifications: notification.NewService(mail, db),
 		Tokens:        tokens,
 		Ready:         db,
 	})
@@ -494,7 +494,7 @@ func TestPurchaseJourney(t *testing.T) {
 func TestHasuraWebhooks(t *testing.T) {
 	h := newHarness(t)
 	c := h.newClient()
-	auth := map[string]string{"X-Webhook-Secret": hasuraHookSecret}
+	hdr := map[string]string{"X-Webhook-Secret": hasuraHookSecret}
 
 	registered := map[string]interface{}{"event": map[string]interface{}{"data": map[string]interface{}{"new": map[string]string{"email": "new@x.co", "name": "Newbie"}}}}
 	expect(t, c.do("POST", v1+"/webhooks/hasura/user-registered", registered, nil), 401)
@@ -502,26 +502,55 @@ func TestHasuraWebhooks(t *testing.T) {
 	if len(h.mail.Messages()) != 0 {
 		t.Fatal("unauthenticated webhook sent mail")
 	}
-	expect(t, c.do("POST", v1+"/webhooks/hasura/user-registered", registered, auth), 200)
-	if len(h.mail.Messages()) != 1 || h.mail.Messages()[0].To != "new@x.co" || !strings.Contains(h.mail.Messages()[0].Body, "Newbie") {
-		t.Fatalf("welcome mail: %+v", h.mail.Messages())
+	expect(t, c.do("POST", v1+"/webhooks/hasura/user-registered", registered, hdr), 200)
+	if m := h.mail.Messages(); len(m) != 1 || m[0].To != "new@x.co" || !strings.Contains(m[0].Body, "Newbie") {
+		t.Fatalf("welcome mail: %+v", m)
 	}
 
-	purchase := func(status string) map[string]interface{} {
-		return map[string]interface{}{"event": map[string]interface{}{"data": map[string]interface{}{"new": map[string]string{
-			"email": "buyer@x.co", "status": status, "recipe_name": "Doro Wat", "purchase_date": "2026-01-01"}}}}
+	// A purchase event carries ids; the handler looks up who and what.
+	buyer := h.db.AddUser("Buyer", "buyer@x.co")
+	h.db.AddRecipe(5, "chef-id", "Doro Wat", "150")
+	purchase := func(oldStatus, newStatus string, recipeID int) map[string]interface{} {
+		row := func(status string) map[string]interface{} {
+			return map[string]interface{}{"user_id": buyer.ID, "recipe_id": recipeID, "status": status, "created_at": "2026-01-02T10:00:00+00:00"}
+		}
+		return map[string]interface{}{"event": map[string]interface{}{"data": map[string]interface{}{"old": row(oldStatus), "new": row(newStatus)}}}
 	}
-	expect(t, c.do("POST", v1+"/webhooks/hasura/purchase-confirmed", purchase("pending"), auth), 200)
+	expect(t, c.do("POST", v1+"/webhooks/hasura/purchase-confirmed", purchase("pending", "failed", 5), hdr), 200)
+	expect(t, c.do("POST", v1+"/webhooks/hasura/purchase-confirmed", purchase("success", "success", 5), hdr), 200)
 	if len(h.mail.Messages()) != 1 {
-		t.Fatal("a pending purchase must not trigger a confirmation email")
+		t.Fatal("only the change into success may email the buyer")
 	}
-	expect(t, c.do("POST", v1+"/webhooks/hasura/purchase-confirmed", purchase("success"), auth), 200)
-	if len(h.mail.Messages()) != 2 {
-		t.Fatal("confirmation email not sent")
+	expect(t, c.do("POST", v1+"/webhooks/hasura/purchase-confirmed", purchase("pending", "success", 5), hdr), 200)
+	msgs := h.mail.Messages()
+	if len(msgs) != 2 || msgs[1].To != "buyer@x.co" || !strings.Contains(msgs[1].Body, "Doro Wat") || !strings.Contains(msgs[1].Body, "2 January 2026") {
+		t.Fatalf("confirmation mail: %+v", msgs)
 	}
 
+	// Lookup failures and mail failures are 5xx, so Hasura retries the event.
+	expect(t, c.do("POST", v1+"/webhooks/hasura/purchase-confirmed", purchase("pending", "success", 999), hdr), 404)
 	h.mail.SendErr = errors.New("smtp down")
-	expect(t, c.do("POST", v1+"/webhooks/hasura/purchase-confirmed", purchase("success"), auth), 500) // lets Hasura retry
+	expect(t, c.do("POST", v1+"/webhooks/hasura/purchase-confirmed", purchase("pending", "success", 5), hdr), 500)
+}
+
+func TestScheduledCleanupOfExpiredTokens(t *testing.T) {
+	h := newHarness(t)
+	c := h.newClient()
+	hdr := map[string]string{"X-Webhook-Secret": hasuraHookSecret}
+	u := h.db.AddUser("Someone", "s@x.co")
+	h.db.Refresh["live"], h.db.RefreshExpiry["live"] = u.ID, time.Now().Add(time.Hour)
+	h.db.Refresh["dead"], h.db.RefreshExpiry["dead"] = u.ID, time.Now().Add(-time.Hour)
+	h.db.Resets["old"] = testutil.ResetRow{UserID: u.ID, Expires: time.Now().Add(-time.Minute)}
+
+	expect(t, c.do("POST", v1+"/webhooks/hasura/cleanup-expired-tokens", map[string]string{}, nil), 401)
+	rec := c.do("POST", v1+"/webhooks/hasura/cleanup-expired-tokens", map[string]string{}, hdr)
+	expect(t, rec, 200)
+	if decode(t, rec)["deleted"] != 2.0 {
+		t.Fatalf("%s", rec.Body)
+	}
+	if _, stillThere := h.db.Refresh["live"]; !stillThere || len(h.db.Resets) != 0 {
+		t.Fatal("only expired tokens may be removed")
+	}
 }
 
 func TestOperationalEndpoints(t *testing.T) {

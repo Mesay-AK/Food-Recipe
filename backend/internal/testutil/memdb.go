@@ -18,12 +18,14 @@ import (
 type MemDB struct {
 	mu sync.Mutex
 
-	Users     map[string]domain.User
-	Refresh   map[string]string // token hash -> user id
-	Resets    map[string]ResetRow
-	Recipes   map[int]domain.Recipe
-	Images    map[int]domain.RecipeImage
-	Purchases map[string]*domain.Purchase // by tx_ref
+	Users   map[string]domain.User
+	Refresh map[string]string // token hash -> user id
+	// RefreshExpiry records when each refresh token expires.
+	RefreshExpiry map[string]time.Time
+	Resets        map[string]ResetRow
+	Recipes       map[int]domain.Recipe
+	Images        map[int]domain.RecipeImage
+	Purchases     map[string]*domain.Purchase // by tx_ref
 
 	// Failures injects an error into the named method (e.g. "GetUserByEmail").
 	Failures map[string]error
@@ -39,7 +41,7 @@ type ResetRow struct {
 
 func NewMemDB() *MemDB {
 	return &MemDB{
-		Users: map[string]domain.User{}, Refresh: map[string]string{}, Resets: map[string]ResetRow{},
+		Users: map[string]domain.User{}, Refresh: map[string]string{}, RefreshExpiry: map[string]time.Time{}, Resets: map[string]ResetRow{},
 		Recipes: map[int]domain.Recipe{}, Images: map[int]domain.RecipeImage{},
 		Purchases: map[string]*domain.Purchase{}, Failures: map[string]error{}, nextID: 100,
 	}
@@ -112,10 +114,11 @@ func (m *MemDB) InsertUser(_ context.Context, u domain.User) (domain.User, error
 	return u, nil
 }
 
-func (m *MemDB) StoreRefreshToken(_ context.Context, userID, hash string, _ time.Time) error {
+func (m *MemDB) StoreRefreshToken(_ context.Context, userID, hash string, expiresAt time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.Refresh[hash] = userID
+	m.RefreshExpiry[hash] = expiresAt
 	return nil
 }
 
@@ -285,4 +288,54 @@ func (m *MemDB) SetPendingPurchaseStatus(_ context.Context, ref string, status d
 		return true, nil
 	}
 	return false, nil
+}
+
+// ---- photos and housekeeping ----
+
+func (m *MemDB) InsertRecipeImage(_ context.Context, recipeID int, imageURL string, featured bool) (domain.RecipeImage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.failure("InsertRecipeImage"); err != nil {
+		return domain.RecipeImage{}, err
+	}
+	if _, ok := m.Recipes[recipeID]; !ok {
+		return domain.RecipeImage{}, domain.ErrNotFound
+	}
+	img := domain.RecipeImage{ID: m.id(), RecipeID: recipeID, URL: imageURL, IsFeatured: featured}
+	m.Images[img.ID] = img
+	return img, nil
+}
+
+func (m *MemDB) CountRecipeImages(_ context.Context, recipeID int) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, img := range m.Images {
+		if img.RecipeID == recipeID {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *MemDB) DeleteExpiredTokens(_ context.Context) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for hash, row := range m.Resets {
+		if time.Now().After(row.Expires) {
+			delete(m.Resets, hash)
+			n++
+		}
+	}
+	for hash := range m.RefreshExpiry {
+		if time.Now().After(m.RefreshExpiry[hash]) {
+			delete(m.RefreshExpiry, hash)
+			if _, live := m.Refresh[hash]; live {
+				delete(m.Refresh, hash)
+				n++
+			}
+		}
+	}
+	return n, nil
 }

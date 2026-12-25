@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"food-recipe/internal/domain"
 	"food-recipe/internal/testutil"
@@ -12,9 +13,17 @@ import (
 
 var ctx = context.Background()
 
-func TestWelcome(t *testing.T) {
+func setup() (*Service, *testutil.FakeMailer, *testutil.MemDB) {
+	db := testutil.NewMemDB()
+	db.Users["u1"] = domain.User{ID: "u1", Name: "Abebe", Email: "abebe@x.co"}
+	db.AddRecipe(5, "chef", "Doro Wat", "150")
 	m := &testutil.FakeMailer{}
-	if err := NewService(m).Welcome(ctx, "Newbie", "new@x.co"); err != nil {
+	return NewService(m, db), m, db
+}
+
+func TestWelcome(t *testing.T) {
+	s, m, _ := setup()
+	if err := s.Welcome(ctx, "Newbie", "new@x.co"); err != nil {
 		t.Fatal(err)
 	}
 	msgs := m.Messages()
@@ -23,33 +32,53 @@ func TestWelcome(t *testing.T) {
 	}
 }
 
-func TestPurchaseConfirmedOnlySendsForCompletedPurchases(t *testing.T) {
-	m := &testutil.FakeMailer{}
-	svc := NewService(m)
-	receipt := func(s domain.PurchaseStatus) PurchaseReceipt {
-		return PurchaseReceipt{Email: "b@x.co", Status: s, RecipeName: "Doro Wat", Date: "2026-01-01"}
-	}
+func change(from, to domain.PurchaseStatus) PurchaseChange {
+	return PurchaseChange{UserID: "u1", RecipeID: 5, From: from, To: to, At: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)}
+}
 
-	for _, s := range []domain.PurchaseStatus{domain.PurchasePending, domain.PurchaseFailed} {
-		if sent, err := svc.PurchaseConfirmed(ctx, receipt(s)); err != nil || sent {
-			t.Fatalf("%s: sent=%v err=%v", s, sent, err)
+func TestPurchaseCompletedEmailsTheBuyerOnceAndOnlyOnSuccess(t *testing.T) {
+	s, m, _ := setup()
+
+	for _, c := range []PurchaseChange{
+		change(domain.PurchasePending, domain.PurchaseFailed),
+		change(domain.PurchasePending, domain.PurchasePending),
+		change(domain.PurchaseSuccess, domain.PurchaseSuccess), // updated again after being paid
+	} {
+		if sent, err := s.PurchaseCompleted(ctx, c); err != nil || sent {
+			t.Fatalf("%s -> %s: sent=%v err=%v", c.From, c.To, sent, err)
 		}
 	}
 	if len(m.Messages()) != 0 {
-		t.Fatal("no email for unfinished purchases")
+		t.Fatal("nothing should have been sent yet")
 	}
 
-	for _, s := range []domain.PurchaseStatus{domain.PurchaseSuccess, ""} {
-		if sent, err := svc.PurchaseConfirmed(ctx, receipt(s)); err != nil || !sent {
-			t.Fatalf("%q: sent=%v err=%v", s, sent, err)
-		}
+	sent, err := s.PurchaseCompleted(ctx, change(domain.PurchasePending, domain.PurchaseSuccess))
+	if err != nil || !sent {
+		t.Fatalf("sent=%v err=%v", sent, err)
 	}
-	if got := m.Messages(); len(got) != 2 || !strings.Contains(got[0].Body, "Doro Wat") {
+	got := m.Messages()
+	if len(got) != 1 || got[0].To != "abebe@x.co" || !strings.Contains(got[0].Body, "Doro Wat") || !strings.Contains(got[0].Body, "2 January 2026") || !strings.Contains(got[0].Body, "Abebe") {
 		t.Fatalf("%+v", got)
 	}
+}
 
+func TestPurchaseCompletedSurfacesFailuresSoTheEventIsRetried(t *testing.T) {
+	s, m, db := setup()
 	m.SendErr = errors.New("smtp down")
-	if _, err := svc.PurchaseConfirmed(ctx, receipt(domain.PurchaseSuccess)); err == nil {
-		t.Fatal("delivery failure must surface so the event is retried")
+	if _, err := s.PurchaseCompleted(ctx, change(domain.PurchasePending, domain.PurchaseSuccess)); err == nil {
+		t.Fatal("a delivery failure must surface")
 	}
+	m.SendErr = nil
+
+	c := change(domain.PurchasePending, domain.PurchaseSuccess)
+	c.UserID = "ghost"
+	if _, err := s.PurchaseCompleted(ctx, c); !errors.Is(err, domain.ErrUserNotFound) {
+		t.Fatalf("unknown buyer: %v", err)
+	}
+	c = change(domain.PurchasePending, domain.PurchaseSuccess)
+	c.RecipeID = 999
+	if _, err := s.PurchaseCompleted(ctx, c); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("unknown recipe: %v", err)
+	}
+	_ = db
 }

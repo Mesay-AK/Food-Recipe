@@ -61,7 +61,7 @@ func Build(ctx context.Context, cfg *config.Config) (http.Handler, error) {
 		Auth:          authSvc,
 		Payments:      paymentSvc,
 		Recipes:       recipe.NewService(db, objects),
-		Notifications: notification.NewService(mail),
+		Notifications: notification.NewService(mail, db),
 		Tokens:        tokens,
 		Ready:         db,
 	})

@@ -41,6 +41,8 @@ type Store interface {
 	// domain.ErrInvalidResetToken if it is unknown or expired.
 	ConsumePasswordResetToken(ctx context.Context, tokenHash string) (string, error)
 	UpdateUserPassword(ctx context.Context, userID, passwordHash string) error
+	// DeleteExpiredTokens removes refresh and reset tokens past their expiry and returns how many.
+	DeleteExpiredTokens(ctx context.Context) (int, error)
 }
 
 // Tokens issues and checks session tokens.
@@ -265,4 +267,10 @@ func (s *Service) ResetPassword(ctx context.Context, resetToken, newPassword str
 		return err
 	}
 	return s.store.RevokeAllRefreshTokens(ctx, userID)
+}
+
+// PurgeExpiredTokens deletes refresh and password-reset tokens that can no longer be used. It
+// is housekeeping for the scheduled cleanup; expired tokens are already refused on use.
+func (s *Service) PurgeExpiredTokens(ctx context.Context) (int, error) {
+	return s.store.DeleteExpiredTokens(ctx)
 }

@@ -31,6 +31,7 @@ type AuthService interface {
 	Logout(ctx context.Context, refreshToken string) error
 	ForgotPassword(ctx context.Context, email string) error
 	ResetPassword(ctx context.Context, resetToken, newPassword string) error
+	PurgeExpiredTokens(ctx context.Context) (int, error)
 }
 
 type PaymentService interface {
@@ -44,11 +45,12 @@ type RecipeService interface {
 	Create(ctx context.Context, in recipe.CreateInput) (domain.Recipe, error)
 	DeleteImage(ctx context.Context, userID string, recipeID, imageID int) error
 	SetFeatured(ctx context.Context, userID string, recipeID, imageID int) error
+	AddImage(ctx context.Context, userID string, recipeID int, up recipe.Upload) (domain.RecipeImage, error)
 }
 
 type NotificationService interface {
 	Welcome(ctx context.Context, name, email string) error
-	PurchaseConfirmed(ctx context.Context, p notification.PurchaseReceipt) (sent bool, err error)
+	PurchaseCompleted(ctx context.Context, c notification.PurchaseChange) (sent bool, err error)
 }
 
 // Pinger reports whether the persistence layer is reachable (for /readyz).
@@ -139,6 +141,11 @@ func NewRouter(opts Options, deps Deps) (http.Handler, error) {
 	hasura := webhooks.Group("/hasura", middleware.RequireWebhookSecret(opts.HasuraWebhookSecret))
 	hasura.POST("/user-registered", s.userRegisteredWebhook)
 	hasura.POST("/purchase-confirmed", s.purchaseConfirmedWebhook)
+	hasura.POST("/cleanup-expired-tokens", s.cleanupExpiredTokensWebhook)
+
+	// Hasura actions: the GraphQL mutations login, upload_recipe_image, ... are handled here.
+	// Hasura calls these with the shared secret and tells us who the caller is.
+	s.registerActions(router, opts)
 
 	// Authenticated users.
 	authed := v1.Group("", middleware.RequireAuth(deps.Tokens))

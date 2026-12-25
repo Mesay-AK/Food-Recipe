@@ -153,3 +153,46 @@ func (c *Client) DeleteRecipeImage(ctx context.Context, imageID int) error {
 	}
 	return nil
 }
+
+// InsertRecipeImage stores one photo row for a recipe whose file is already uploaded.
+func (c *Client) InsertRecipeImage(ctx context.Context, recipeID int, imageURL string, featured bool) (domain.RecipeImage, error) {
+	const q = `
+		mutation ($object: recipe_images_insert_input!) {
+			insert_recipe_images_one(object: $object) { id recipe_id image_url is_featured }
+		}`
+	vars := map[string]interface{}{"object": map[string]interface{}{
+		"recipe_id": recipeID, "image_url": imageURL, "is_featured": featured,
+	}}
+	var res struct {
+		Image struct {
+			ID         int    `json:"id"`
+			RecipeID   int    `json:"recipe_id"`
+			ImageURL   string `json:"image_url"`
+			IsFeatured bool   `json:"is_featured"`
+		} `json:"insert_recipe_images_one"`
+	}
+	if err := c.query(ctx, q, vars, &res); err != nil {
+		return domain.RecipeImage{}, fmt.Errorf("inserting image row: %w", err)
+	}
+	i := res.Image
+	return domain.RecipeImage{ID: i.ID, RecipeID: i.RecipeID, URL: i.ImageURL, IsFeatured: i.IsFeatured}, nil
+}
+
+// CountRecipeImages returns how many photos the recipe has.
+func (c *Client) CountRecipeImages(ctx context.Context, recipeID int) (int, error) {
+	const q = `
+		query ($where: recipe_images_bool_exp!) {
+			recipe_images_aggregate(where: $where) { aggregate { count } }
+		}`
+	var res struct {
+		Agg struct {
+			Aggregate struct {
+				Count int `json:"count"`
+			} `json:"aggregate"`
+		} `json:"recipe_images_aggregate"`
+	}
+	if err := c.query(ctx, q, map[string]interface{}{"where": eq("recipe_id", recipeID)}, &res); err != nil {
+		return 0, err
+	}
+	return res.Agg.Aggregate.Count, nil
+}
