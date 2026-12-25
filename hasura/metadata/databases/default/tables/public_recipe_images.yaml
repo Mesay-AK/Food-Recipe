@@ -24,3 +24,13 @@ select_permissions:
         - is_featured
         - created_at
       filter: {}
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - is_featured
+      filter:
+        recipe:
+          user_id:
+            _eq: X-Hasura-User-Id
+      check: null

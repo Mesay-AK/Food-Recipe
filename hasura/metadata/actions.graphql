@@ -1,0 +1,45 @@
+# Custom GraphQL mutations that Hasura forwards to the Go service (see actions.yaml and
+# backend/internal/transport/rest/actions.go). Everything that needs a secret lives behind
+# these: passwords and tokens, the Cloudinary API secret, the payment provider.
+
+type Mutation {
+  login(email: String!, password: String!): LoginOutput
+  register(name: String!, email: String!, password: String!): MessageOutput
+  # Uses the HttpOnly refresh cookie; rotates it and returns a new access token.
+  refresh_token: LoginOutput
+  logout: MessageOutput
+  forgot_password(email: String!): MessageOutput
+  reset_password(token: String!, password: String!): MessageOutput
+
+  # GraphQL carries JSON, not files, so the photo is sent as base64 text. JPEG, PNG or WebP,
+  # up to 5 MB, at most 10 photos per recipe, owner only.
+  upload_recipe_image(recipe_id: Int!, filename: String!, content_base64: String!): RecipeImageOutput
+  delete_recipe_image(recipe_id: Int!, image_id: Int!): MessageOutput
+
+  initiate_payment(recipe_id: Int!): PaymentOutput
+  verify_payment(tx_ref: String!): VerifyPaymentOutput
+}
+
+type LoginOutput {
+  access_token: String!
+}
+
+type MessageOutput {
+  message: String!
+}
+
+type RecipeImageOutput {
+  id: Int!
+  recipe_id: Int!
+  image_url: String!
+  is_featured: Boolean!
+}
+
+type PaymentOutput {
+  checkout_url: String!
+  tx_ref: String!
+}
+
+type VerifyPaymentOutput {
+  status: String!
+}

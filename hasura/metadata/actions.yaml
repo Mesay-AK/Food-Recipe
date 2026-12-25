@@ -1,0 +1,117 @@
+actions:
+  - name: login
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/login"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: anonymous
+      - role: user
+  - name: register
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/register"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: anonymous
+      - role: user
+  - name: refresh_token
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/refresh_token"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: anonymous
+      - role: user
+  - name: logout
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/logout"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: anonymous
+      - role: user
+  - name: forgot_password
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/forgot_password"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: anonymous
+      - role: user
+  - name: reset_password
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/reset_password"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: anonymous
+      - role: user
+  - name: upload_recipe_image
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/upload_recipe_image"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: user
+  - name: delete_recipe_image
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/delete_recipe_image"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: user
+  - name: initiate_payment
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/initiate_payment"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: user
+  - name: verify_payment
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/verify_payment"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: user
+custom_types:
+  enums: []
+  input_objects: []
+  objects:
+    - name: LoginOutput
+    - name: MessageOutput
+    - name: RecipeImageOutput
+    - name: PaymentOutput
+    - name: VerifyPaymentOutput
+  scalars: []

@@ -36,3 +36,20 @@ select_permissions:
         - recipe_count
       filter: {}
       allow_aggregations: true
+event_triggers:
+  - name: user_registered
+    definition:
+      enable_manual: false
+      insert:
+        columns:
+          - id
+          - name
+          - email
+    retry_conf:
+      interval_sec: 10
+      num_retries: 5
+      timeout_sec: 60
+    webhook: "{{ACTIONS_BASE_URL}}/api/v1/webhooks/hasura/user-registered"
+    headers:
+      - name: X-Webhook-Secret
+        value_from_env: WEBHOOK_SECRET

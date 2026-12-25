@@ -1,0 +1,14 @@
+- name: cleanup_expired_tokens
+  webhook: "{{ACTIONS_BASE_URL}}/api/v1/webhooks/hasura/cleanup-expired-tokens"
+  schedule: "0 * * * *"
+  include_in_metadata: true
+  payload: {}
+  retry_conf:
+    num_retries: 3
+    retry_interval_seconds: 30
+    timeout_seconds: 60
+    tolerance_seconds: 21600
+  headers:
+    - name: X-Webhook-Secret
+      value_from_env: WEBHOOK_SECRET
+  comment: Hourly. Deletes refresh and password-reset tokens that have expired.

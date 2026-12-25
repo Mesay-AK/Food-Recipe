@@ -37,6 +37,11 @@ services:
       HASURA_GRAPHQL_ADMIN_SECRET: ${HASURA_GRAPHQL_ADMIN_SECRET}
       HASURA_GRAPHQL_JWT_SECRET: ${HASURA_GRAPHQL_JWT_SECRET}
       HASURA_GRAPHQL_UNAUTHORIZED_ROLE: ${HASURA_GRAPHQL_UNAUTHORIZED_ROLE}
+      # Where Hasura sends actions, event triggers and scheduled triggers (hasura/metadata),
+      # and the shared secret that proves to the backend the call came from Hasura. This is
+      # the only application secret Hasura receives.
+      ACTIONS_BASE_URL: ${ACTIONS_BASE_URL:-http://backend:8081}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
       interval: 10s

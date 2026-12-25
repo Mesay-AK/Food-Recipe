@@ -7,7 +7,7 @@ sell premium recipes (payments through [Chapa](https://chapa.co), Ethiopian birr
 > payments and transactional email are implemented and tested in this repository.
 > The database schema, Hasura API and permissions are in [`hasura/`](hasura) and verified
 > against a live Hasura by an integration suite, together with the Postgres triggers,
-> functions and computed fields. Hasura actions and event triggers are still to come. See
+> functions, computed fields, actions and event triggers. See
 > [Project status](#project-status).
 
 ## Architecture
@@ -44,7 +44,8 @@ flowchart LR
 | Browse, search, filter by category / time / ingredients, creators | Planned (Hasura) |
 | Tables and permissions for recipes, steps, ingredients, categories, tags, likes, bookmarks, comments, ratings, purchases | **Done**, tested against live Hasura |
 | Postgres triggers (rating average, single cover photo, updated_at), search and related-recipes functions, computed fields (likes, comments, `is_unlocked`, ...) | **Done**, tested against live Hasura |
-| Hasura actions (login, register, upload) and event triggers | Planned |
+| Hasura actions (login, register, refresh, logout, password reset, photo upload/delete, payments), event triggers (welcome and purchase emails) and an hourly token-cleanup trigger | **Done**, tested with Hasura calling the real Go handlers |
+| Frontend using the actions instead of the REST routes | Next |
 | Gating premium recipe content to buyers | **Done** in Hasura permissions (owner and buyers only), tested |
 | Hasura migrations and metadata in the repo | **Done** — see [docs/hasura.md](docs/hasura.md) |
 

@@ -17,3 +17,18 @@ select_permissions:
       filter:
         user_id:
           _eq: X-Hasura-User-Id
+event_triggers:
+  - name: purchase_status_changed
+    definition:
+      enable_manual: false
+      update:
+        columns:
+          - status
+    retry_conf:
+      interval_sec: 10
+      num_retries: 5
+      timeout_sec: 60
+    webhook: "{{ACTIONS_BASE_URL}}/api/v1/webhooks/hasura/purchase-confirmed"
+    headers:
+      - name: X-Webhook-Secret
+        value_from_env: WEBHOOK_SECRET

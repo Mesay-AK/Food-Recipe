@@ -21,17 +21,19 @@ cp .env.example .env     # fill in the secrets, see below
 make up                  # Postgres + Hasura (+ backend + frontend)
 ```
 
-Hasura is at <http://localhost:8080/v1/graphql>. Test the schema and the permissions against
-it (this is the suite that checks premium gating, forged purchases, ownership...):
+Hasura is at <http://localhost:8080/v1/graphql>. Everything is tested against a throwaway
+copy of it:
 
 ```bash
-docker compose up -d postgres hasura
-cd backend
-HASURA_TEST_ENDPOINT=http://localhost:8080/v1/graphql \
-HASURA_TEST_ADMIN_SECRET=<HASURA_GRAPHQL_ADMIN_SECRET> \
-HASURA_TEST_JWT_SECRET=<JWT_SECRET> \
-  go test -tags integration -count=1 ./internal/infrastructure/hasura/
+make test-integration     # needs Docker; ~1 minute; removes everything afterwards
 ```
+
+It starts Postgres and Hasura from `hasura/`, then runs the Go integration tests **inside a
+container on the same Docker network**, so Hasura can call the Go handlers by name (nothing is
+published on your machine). It checks the schema and permissions with real JWTs, the
+triggers, functions and computed fields, and the whole Hasura -> Go path: actions, event
+triggers and a scheduled trigger. `KEEP_STACK=1 ./hasura/test-integration.sh` leaves the
+containers running for inspection.
 
 ### Environment
 
@@ -42,6 +44,8 @@ HASURA_TEST_JWT_SECRET=<JWT_SECRET> \
 | `HASURA_GRAPHQL_UNAUTHORIZED_ROLE` | `anonymous`: the role of visitors who are not signed in. |
 | `HASURA_GRAPHQL_DATABASE_URL` | Postgres connection string. |
 | `HASURA_GRAPHQL_ENABLE_CONSOLE` | Keep `false`; see "Changing the schema". |
+| `ACTIONS_BASE_URL` | Where Hasura sends actions and event triggers: `http://backend:8081` in compose (the default). Used in `{{ACTIONS_BASE_URL}}` placeholders in the metadata. |
+| `WEBHOOK_SECRET` | Shared with the Go service. Hasura sends it in `X-Webhook-Secret` on every call, which is how the backend knows the call (and the user id inside it) really came from Hasura. The only application secret Hasura holds. |
 
 ## Changing the schema
 
@@ -139,21 +143,48 @@ and 7), and Hasura exposes the results through GraphQL.
 
 A generated column also exists: `recipes.total_minutes` is always `prep_minutes + cook_minutes`.
 
-## Coming next
+## Actions: the Go service behind GraphQL
 
-Hasura **actions** (login, register and image upload calling the Go service) and Hasura
-**event triggers** that call the existing Go email handlers (see below).
+Hasura **actions** are custom GraphQL mutations that Hasura forwards to our service. The
+browser therefore talks to one endpoint with one token, while everything that needs a secret
+(passwords, the Cloudinary API secret, the payment provider) stays in Go. They are declared in
+`hasura/metadata/actions.graphql` / `actions.yaml` and handled in
+`backend/internal/transport/rest/actions.go`.
 
-### Event triggers (the Go handlers already exist)
+| Mutation | Who | What it does |
+| --- | --- | --- |
+| `login(email, password)` -> `access_token` | anyone | Checks the password. The refresh token is set as an HttpOnly cookie (Hasura forwards the handler's `Set-Cookie`); it is never in the response body. |
+| `register(name, email, password)` | anyone | Creates the account. |
+| `refresh_token` -> `access_token` | anyone with the cookie | Rotates the refresh cookie. Reusing an old one is treated as theft and ends every session. |
+| `logout` | anyone | Ends the session and clears the cookie. |
+| `forgot_password(email)`, `reset_password(token, password)` | anyone | Emailed single-use link; resetting signs out everywhere. |
+| `upload_recipe_image(recipe_id, filename, content_base64)` | owner | Stores the photo in Cloudinary and adds the row. JPEG/PNG/WebP (checked by content, not name), up to 5 MB, at most 10 per recipe. The first becomes the cover. |
+| `delete_recipe_image(recipe_id, image_id)` | owner | Removes the file and the row. |
+| `initiate_payment(recipe_id)` -> `checkout_url`, `tx_ref` | signed in | Starts a Chapa payment; the server sets the price. |
+| `verify_payment(tx_ref)` -> `status` | the buyer | Confirms with Chapa and unlocks the recipe once paid. |
 
-Configure both to `POST` to the API with the header `X-Webhook-Secret: <WEBHOOK_SECRET>`.
+Errors reach the client as ordinary GraphQL errors with a stable `extensions.code`
+(`invalid_credentials`, `email_taken`, `forbidden`, `invalid_image`, ...). Branch on the code,
+not the message.
 
-| Trigger | Table / event | URL | Payload the handler reads |
-| --- | --- | --- | --- |
-| user registered | `users` insert | `/api/v1/webhooks/hasura/user-registered` | `event.data.new.{email,name}` |
-| purchase confirmed | `purchases` update of `status` | `/api/v1/webhooks/hasura/purchase-confirmed` | `event.data.new.{email,status,recipe_name,purchase_date}` |
+Photos are sent as base64 text because GraphQL carries JSON, not files; a 5 MB photo is about
+7 MB of request. The frontend's nginx allows 10 MB on `/v1/graphql` for that.
 
-A raw `purchases` row has no `email` or `recipe_name`, so the purchase trigger needs a
-payload transform (or the handler must look them up) before it is turned on.
+## Events
 
-Also remember: the Chapa dashboard's webhook URL is `https://<host>/api/v1/webhooks/chapa`.
+| Trigger | Fires when | Does |
+| --- | --- | --- |
+| `user_registered` (event) | a row is inserted into `users` (payload has only `id`, `name`, `email`, never the password hash) | sends the welcome email |
+| `purchase_status_changed` (event) | `purchases.status` changes | emails the buyer once, only on the change into `success`; looks up the buyer and recipe by id |
+| `cleanup_expired_tokens` (cron, hourly) | schedule | deletes refresh and reset tokens that have expired |
+
+Events are delivered at least once and retried on failure, so the handlers return an error
+(5xx) when something transient breaks (mail server down) and are written to tolerate a repeat.
+
+Remember also: the Chapa dashboard's webhook URL is `https://<host>/api/v1/webhooks/chapa`.
+
+## What is left
+
+The Go REST routes `/api/v1/auth/*`, `/recipes*` and `/payments*` still exist next to the
+actions, because the current frontend uses them. They go away when the frontend moves to the
+GraphQL actions.
