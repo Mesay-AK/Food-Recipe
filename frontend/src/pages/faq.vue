@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
 import PageHeader from '@/components/shared/PageHeader.vue'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { FAQS } from '@/content/faq'
+
+useSeoMeta({ title: 'FAQ', description: 'Answers about recipes, payments and your account.' })
 </script>
 
 <template>
@@ -15,8 +16,8 @@ import { FAQS } from '@/content/faq'
       </AccordionItem>
     </Accordion>
     <p class="text-center text-sm text-muted-foreground">
-      Something else? See <RouterLink :to="{ name: 'how-it-works' }" class="font-semibold text-primary hover:underline">how it works</RouterLink>
-      or <RouterLink :to="{ name: 'about' }" class="font-semibold text-primary hover:underline">get in touch</RouterLink>.
+      Something else? See <NuxtLink :to="paths.howItWorks" class="font-semibold text-primary hover:underline">how it works</NuxtLink>
+      or <NuxtLink :to="paths.about" class="font-semibold text-primary hover:underline">get in touch</NuxtLink>.
     </p>
   </div>
 </template>

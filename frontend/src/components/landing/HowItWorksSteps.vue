@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
 import SectionHeading from '@/components/shared/SectionHeading.vue'
 
 const steps = [
@@ -19,6 +18,6 @@ const steps = [
         <p class="text-muted-foreground">{{ s.text }}</p>
       </li>
     </ol>
-    <p class="text-center text-sm"><RouterLink :to="{ name: 'how-it-works' }" class="font-semibold text-primary hover:underline">Read the full guide →</RouterLink></p>
+    <p class="text-center text-sm"><NuxtLink :to="paths.howItWorks" class="font-semibold text-primary hover:underline">Read the full guide →</NuxtLink></p>
   </section>
 </template>

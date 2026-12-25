@@ -1,6 +1,6 @@
 import { effectScope } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useWakeLock } from './useWakeLock'
+import { useWakeLock } from '~/composables/useWakeLock'
 
 function installWakeLock(request: () => Promise<unknown>) {
   Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })

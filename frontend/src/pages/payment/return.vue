@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
 import { ReceiptText } from 'lucide-vue-next'
 import AuthCard from '@/components/shared/AuthCard.vue'
 import EmptyState from '@/components/shared/EmptyState.vue'
 import Alert from '@/components/ui/Alert.vue'
 import Spinner from '@/components/ui/Spinner.vue'
 import Button from '@/components/ui/button/Button.vue'
-import { useContainer } from '@/composables/useContainer'
-import { messageFor } from '@/composables/useForm'
 import type { PurchaseStatus } from '@/domain/recipe'
+
+definePageMeta({ middleware: 'auth' })
+useSeoMeta({ title: 'Payment', robots: 'noindex' })
 
 const route = useRoute()
 const { checkout } = useContainer()
@@ -36,7 +35,7 @@ onMounted(check)
 
 <template>
   <EmptyState v-if="!pending" :icon="ReceiptText" title="No purchase to confirm" description="Start from a recipe page to buy a premium recipe.">
-    <Button as-child variant="outline"><RouterLink :to="{ name: 'browse' }">Browse recipes</RouterLink></Button>
+    <Button as-child variant="outline"><NuxtLink :to="paths.browse">Browse recipes</NuxtLink></Button>
   </EmptyState>
 
   <AuthCard v-else title="Confirming your payment">
@@ -45,13 +44,13 @@ onMounted(check)
 
       <template v-else-if="status === 'success'">
         <Alert variant="success">Payment received. The recipe is now yours.</Alert>
-        <Button v-if="pending.recipeId" as-child class="w-full"><RouterLink :to="{ name: 'recipe', params: { id: pending.recipeId } }">Open the recipe</RouterLink></Button>
-        <Button as-child variant="outline" class="w-full"><RouterLink :to="{ name: 'library' }">Go to your library</RouterLink></Button>
+        <Button v-if="pending.recipeId" as-child class="w-full"><NuxtLink :to="paths.recipe(pending.recipeId)">Open the recipe</NuxtLink></Button>
+        <Button as-child variant="outline" class="w-full"><NuxtLink :to="paths.library">Go to your library</NuxtLink></Button>
       </template>
 
       <template v-else-if="status === 'failed'">
         <Alert variant="error">The payment did not go through. You have not been charged.</Alert>
-        <Button v-if="pending.recipeId" as-child class="w-full"><RouterLink :to="{ name: 'recipe', params: { id: pending.recipeId } }">Try again</RouterLink></Button>
+        <Button v-if="pending.recipeId" as-child class="w-full"><NuxtLink :to="paths.recipe(pending.recipeId)">Try again</NuxtLink></Button>
       </template>
 
       <template v-else-if="status === 'pending'">

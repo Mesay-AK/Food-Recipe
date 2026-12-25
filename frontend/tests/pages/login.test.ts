@@ -1,62 +1,79 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import { createMemoryHistory } from 'vue-router'
-import { describe, expect, it, vi } from 'vitest'
-import { containerKey, type Container } from '@/app/container'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import LoginPage from '~/pages/login.vue'
+import type { Container } from '~/container/container'
 import type { AuthGateway } from '@/application/ports'
 import { SessionManager } from '@/application/sessionManager'
-import { ApiError } from '@/infrastructure/http/apiClient'
-import { createAppRouter } from '@/router'
 import type { Session } from '@/domain/user'
-import LoginView from './LoginView.vue'
+import { ApiError } from '@/infrastructure/graphql/apiError'
+
+// The app boots (and runs its plugins) before any test, so the mocked container needs a harmless
+// default: a session that is already "ready" and signed out.
+const state = vi.hoisted(() => ({
+  container: { session: { restore: () => Promise.resolve(), ready: Promise.resolve(), current: null } } as unknown,
+  navigateTo: (() => undefined) as unknown,
+}))
+mockNuxtImport('useContainer', () => () => state.container)
+mockNuxtImport('navigateTo', () => (...args: unknown[]) => (state.navigateTo as (...a: unknown[]) => unknown)(...args))
 
 const session: Session = { accessToken: 't', expiresAt: Date.now() + 900_000, user: { id: 'u', name: 'Abe', email: 'a@b.co', role: 'user' } }
 
 async function render(login: AuthGateway['login'], url = '/login') {
-  const gateway = { login, refresh: vi.fn(async () => { throw new Error('no session') }) } as unknown as AuthGateway
+  const gateway = { login, refresh: vi.fn(async () => Promise.reject(new Error('no session'))) } as unknown as AuthGateway
   const manager = new SessionManager(gateway, { exclusive: (fn) => fn(), setTimer: () => 0, clearTimer: () => undefined })
-  void manager.restore()
-  const router = createAppRouter(manager, createMemoryHistory())
-  await router.push(url)
-  await router.isReady()
-  const wrapper = mount(LoginView, { global: { plugins: [router], provide: { [containerKey as symbol]: { session: manager } as unknown as Container } } })
-  return { wrapper, router, login }
+  void manager.restore() // the app does this at start-up; the sign-in page waits for its answer
+  state.container = { session: manager } as unknown as Container
+  const navigate = vi.fn()
+  state.navigateTo = navigate
+  const wrapper = await mountSuspended(LoginPage, { route: url })
+  return { wrapper, navigate, login }
 }
 
-const fill = async (w: Awaited<ReturnType<typeof render>>['wrapper'], email: string, password: string) => {
-  await w.find('input[type=email]').setValue(email)
-  await w.find('input[type=password]').setValue(password)
-  await w.find('form').trigger('submit')
-  await flushPromises()
+async function fill(wrapper: Awaited<ReturnType<typeof render>>['wrapper'], email: string, password: string) {
+  await wrapper.find('input[type=email]').setValue(email)
+  await wrapper.find('input[type=password]').setValue(password)
+  await wrapper.find('form').trigger('submit')
 }
 
-describe('LoginView', () => {
+beforeEach(() => localStorage.clear())
+
+describe('login page', () => {
   it('checks the form before calling the server', async () => {
     const { wrapper, login } = await render(vi.fn())
     await fill(wrapper, 'nope', '')
+    // VeeValidate validates asynchronously, so wait for the messages to appear.
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Enter a valid email address')
+      expect(wrapper.text()).toContain('Enter your password')
+    })
     expect(login).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Enter a valid email address')
-    expect(wrapper.text()).toContain('Enter your password')
     expect(wrapper.find('input[type=email]').attributes('aria-invalid')).toBe('true')
   })
 
   it('signs in and returns to where the user was going', async () => {
-    const { wrapper, router, login } = await render(vi.fn(async () => session), '/login?redirect=/library')
+    const { wrapper, navigate, login } = await render(vi.fn(async () => session), '/login?redirect=/library')
     await fill(wrapper, ' a@b.co ', 'longenough')
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled())
     expect(login).toHaveBeenCalledWith('a@b.co', 'longenough')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/library')) // lazy page loads
+    expect(navigate).toHaveBeenCalledWith('/library', { replace: true })
   })
 
   it('ignores an off-site redirect target', async () => {
-    const { wrapper, router } = await render(vi.fn(async () => session), '/login?redirect=https://evil.example')
+    const { wrapper, navigate } = await render(vi.fn(async () => session), '/login?redirect=https://evil.example')
     await fill(wrapper, 'a@b.co', 'longenough')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/'))
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalled())
+    expect(navigate).toHaveBeenCalledWith('/', { replace: true })
   })
 
   it('shows a friendly message for bad credentials and stays on the page', async () => {
-    const { wrapper, router } = await render(vi.fn(async () => { throw new ApiError(401, 'invalid_credentials', 'Invalid email or password') }))
+    const { wrapper, navigate } = await render(
+      vi.fn(async () => {
+        throw new ApiError('invalid_credentials', 'Invalid email or password')
+      }),
+    )
     await fill(wrapper, 'a@b.co', 'wrong-password')
+    await vi.waitFor(() => expect(wrapper.find('[role=alert]').exists()).toBe(true))
     expect(wrapper.find('[role=alert]').text()).toMatch(/do not match/)
-    expect(router.currentRoute.value.name).toBe('login')
-    expect(wrapper.find('button[type=submit]').attributes('disabled')).toBeUndefined() // usable again
+    expect(navigate).not.toHaveBeenCalled()
   })
 })

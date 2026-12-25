@@ -1,5 +1,4 @@
-import { mount } from '@vue/test-utils'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RecipeSummary } from '@/domain/recipe'
 import RecipeCard from './RecipeCard.vue'
@@ -10,11 +9,7 @@ const recipe: RecipeSummary = {
   tags: ['vegan'], price: 150,
 }
 
-async function render() {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/recipes/:id', name: 'recipe', component: { template: '<div />' } }] })
-  await router.push('/recipes/7')
-  return mount(RecipeCard, { props: { recipe }, global: { plugins: [router] } })
-}
+const render = () => mountSuspended(RecipeCard, { props: { recipe } })
 
 beforeEach(() => localStorage.clear())
 

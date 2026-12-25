@@ -2,7 +2,7 @@ import pluginVue from 'eslint-plugin-vue'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'src/gql'] },
+  { ignores: ['dist', 'node_modules', '.nuxt', '.output', 'src/gql'] },
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
   {

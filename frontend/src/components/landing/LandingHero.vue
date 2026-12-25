@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/button/Button.vue'
 import type { RecipeSummary } from '@/domain/recipe'
@@ -20,9 +19,9 @@ const tilt = ['-rotate-3', 'rotate-2 translate-y-6', '-rotate-1']
         and share your own with the world.
       </p>
       <div class="flex flex-wrap gap-3">
-        <Button as-child size="lg"><RouterLink :to="{ name: 'browse' }">Browse recipes</RouterLink></Button>
-        <Button v-if="signedIn" as-child size="lg" variant="outline"><RouterLink :to="{ name: 'submit' }">Share a recipe</RouterLink></Button>
-        <Button v-else as-child size="lg" variant="outline"><RouterLink :to="{ name: 'register' }">Create a free account</RouterLink></Button>
+        <Button as-child size="lg"><NuxtLink :to="paths.browse">Browse recipes</NuxtLink></Button>
+        <Button v-if="signedIn" as-child size="lg" variant="outline"><NuxtLink :to="paths.submit">Share a recipe</NuxtLink></Button>
+        <Button v-else as-child size="lg" variant="outline"><NuxtLink :to="paths.register">Create a free account</NuxtLink></Button>
       </div>
       <p class="text-sm text-muted-foreground">Free to browse · Premium recipes priced in birr (ETB), paid securely with Chapa</p>
     </div>

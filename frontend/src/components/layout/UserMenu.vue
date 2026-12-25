@@ -1,18 +1,15 @@
 <script setup lang="ts">
-import { RouterLink, useRouter } from 'vue-router'
 import { Library, LogOut, Plus } from 'lucide-vue-next'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown'
 import Button from '@/components/ui/button/Button.vue'
-import { useSession } from '@/composables/useSession'
 
 const { user, isAuthenticated, logout } = useSession()
-const router = useRouter()
 
 async function signOut() {
   try {
     await logout()
   } finally {
-    await router.push('/')
+    await navigateTo(paths.home)
   }
 }
 const initial = () => (user.value?.name || user.value?.email || '?').trim().charAt(0).toUpperCase()
@@ -29,11 +26,11 @@ const initial = () => (user.value?.name || user.value?.email || '?').trim().char
         {{ user.email }}
       </DropdownMenuLabel>
       <DropdownMenuSeparator class="my-1 h-px bg-border" />
-      <DropdownMenuItem as-child><RouterLink :to="{ name: 'library' }"><Library /> Your library</RouterLink></DropdownMenuItem>
-      <DropdownMenuItem as-child><RouterLink :to="{ name: 'submit' }"><Plus /> Share a recipe</RouterLink></DropdownMenuItem>
+      <DropdownMenuItem as-child><NuxtLink :to="paths.library"><Library /> Your library</NuxtLink></DropdownMenuItem>
+      <DropdownMenuItem as-child><NuxtLink :to="paths.submit"><Plus /> Share a recipe</NuxtLink></DropdownMenuItem>
       <DropdownMenuSeparator class="my-1 h-px bg-border" />
       <DropdownMenuItem @select="signOut"><LogOut /> Sign out</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
-  <Button v-else as-child variant="outline"><RouterLink :to="{ name: 'login' }">Sign in</RouterLink></Button>
+  <Button v-else as-child variant="outline"><NuxtLink :to="paths.login">Sign in</NuxtLink></Button>
 </template>

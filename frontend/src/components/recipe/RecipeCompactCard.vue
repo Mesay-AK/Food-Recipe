@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
 import { formatMinutes, type RecipeSummary } from '@/domain/recipe'
 import BookmarkButton from './BookmarkButton.vue'
 import StarRating from './StarRating.vue'
@@ -14,9 +13,9 @@ defineProps<{ recipe: RecipeSummary }>()
     <div class="absolute right-3 top-3 z-10"><BookmarkButton :recipe-id="recipe.id" :title="recipe.title" /></div>
     <div class="mt-auto space-y-1 p-4 text-white">
       <h3 class="font-serif text-lg font-semibold leading-snug">
-        <RouterLink :to="{ name: 'recipe', params: { id: recipe.id } }" class="after:absolute after:inset-0 after:content-['']">
+        <NuxtLink :to="paths.recipe(recipe.id)" class="after:absolute after:inset-0 after:content-['']">
           {{ recipe.title }}
-        </RouterLink>
+        </NuxtLink>
       </h3>
       <p class="flex items-center gap-3 text-xs text-stone-200">
         <span>{{ formatMinutes(recipe.totalMinutes) }}</span>

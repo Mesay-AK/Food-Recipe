@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import ProseLayout from '@/components/shared/ProseLayout.vue'
-import { CONTACT_EMAIL, SITE_NAME } from '@/content/site'
+import { SITE_NAME } from '@/content/site'
+
+useSeoMeta({ title: 'About', description: 'Beautiful Plate is a place to discover, cook and share recipes.' })
+// There is no contact form (nothing on the server would receive it); an address is shown when configured.
+const contactEmail = useRuntimeConfig().public.contactEmail || undefined
 </script>
 
 <template>
@@ -24,9 +28,9 @@ import { CONTACT_EMAIL, SITE_NAME } from '@/content/site'
     </ul>
     <p>Comments, ratings, likes and entering ingredients and steps when you publish are on the way.</p>
 
-    <template v-if="CONTACT_EMAIL">
+    <template v-if="contactEmail">
       <h2>Contact</h2>
-      <p>Questions, feedback or a problem with a payment? Write to <a :href="`mailto:${CONTACT_EMAIL}`">{{ CONTACT_EMAIL }}</a>.</p>
+      <p>Questions, feedback or a problem with a payment? Write to <a :href="`mailto:${contactEmail}`">{{ contactEmail }}</a>.</p>
     </template>
   </ProseLayout>
 </template>

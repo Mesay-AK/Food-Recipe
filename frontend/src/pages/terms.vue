@@ -3,6 +3,8 @@ import ProseLayout from '@/components/shared/ProseLayout.vue'
 import { LEGAL_UPDATED, SITE_NAME } from '@/content/site'
 // NOTE: starting-point text that matches how the product works today. It is not legal
 // advice: have it reviewed (governing law, refund policy, operator details) before launch.
+
+useSeoMeta({ title: 'Terms of use' })
 </script>
 
 <template>

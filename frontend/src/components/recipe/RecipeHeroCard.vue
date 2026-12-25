@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
 import Badge from '@/components/ui/Badge.vue'
 import type { RecipeSummary } from '@/domain/recipe'
 import BookmarkButton from './BookmarkButton.vue'
@@ -16,9 +15,9 @@ defineProps<{ recipe: RecipeSummary }>()
     <div class="mt-auto w-full space-y-3 p-6 text-white md:p-8">
       <Badge variant="primary">Recipe of the day</Badge>
       <h2 class="font-serif text-3xl font-semibold leading-tight md:text-4xl">
-        <RouterLink :to="{ name: 'recipe', params: { id: recipe.id } }" class="after:absolute after:inset-0 after:content-['']">
+        <NuxtLink :to="paths.recipe(recipe.id)" class="after:absolute after:inset-0 after:content-['']">
           {{ recipe.title }}
-        </RouterLink>
+        </NuxtLink>
       </h2>
       <p class="line-clamp-2 max-w-xl text-stone-200">{{ recipe.description }}</p>
       <RecipeMetaRow :recipe="recipe" class="!text-stone-200 [&_svg]:text-stone-200" />

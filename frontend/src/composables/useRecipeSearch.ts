@@ -1,10 +1,8 @@
-import { onScopeDispose, ref, watch } from 'vue'
 import type { RecipeSummary } from '@/domain/recipe'
-import { useContainer } from './useContainer'
 
 const DEBOUNCE_MS = 200
 
-/** Debounced as-you-type search for the navbar. */
+/** Debounced as-you-type search for the navbar (runs in the browser only). */
 export function useRecipeSearch() {
   const { recipes } = useContainer()
   const query = ref('')

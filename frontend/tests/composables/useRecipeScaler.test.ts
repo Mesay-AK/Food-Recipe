@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { describe, expect, it } from 'vitest'
 import type { Recipe } from '@/domain/recipe'
-import { useRecipeScaler } from './useRecipeScaler'
+import { useRecipeScaler } from '~/composables/useRecipeScaler'
 
 const recipe: Recipe = {
   id: '1', ownerId: 'u1', images: [], title: 'T', description: '', imageUrl: '', prepMinutes: 0, cookMinutes: 0, totalMinutes: 0, servings: 4,

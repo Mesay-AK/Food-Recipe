@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
 import { ArrowRight, Zap } from 'lucide-vue-next'
 import type { Discovery } from '@/domain/discovery'
 import { formatMinutes } from '@/domain/recipe'
@@ -20,10 +19,10 @@ defineEmits<{ pick: [filterId: string] }>()
       <h3 class="flex items-center gap-2 font-serif text-lg font-semibold text-sage"><Zap class="size-5" aria-hidden="true" /> Quick meals</h3>
       <ul class="mt-3 space-y-2">
         <li v-for="r in discovery.quickMeals" :key="r.id">
-          <RouterLink :to="{ name: 'recipe', params: { id: r.id } }" class="flex items-baseline justify-between gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-white/60">
+          <NuxtLink :to="paths.recipe(r.id)" class="flex items-baseline justify-between gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-white/60">
             <span class="font-semibold">{{ r.title }}</span>
             <span class="shrink-0 text-muted-foreground">{{ formatMinutes(r.totalMinutes) }}</span>
-          </RouterLink>
+          </NuxtLink>
         </li>
       </ul>
       <button type="button" class="mt-auto inline-flex items-center gap-1 pt-3 text-sm font-semibold text-sage cursor-pointer hover:underline" @click="$emit('pick', 'quick')">

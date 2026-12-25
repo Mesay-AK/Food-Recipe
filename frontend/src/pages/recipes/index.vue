@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import FilterPills from '@/components/recipe/FilterPills.vue'
 import EmptyState from '@/components/shared/EmptyState.vue'
 import ErrorState from '@/components/shared/ErrorState.vue'
@@ -7,7 +6,8 @@ import PageHeader from '@/components/shared/PageHeader.vue'
 import DiscoveryBento from '@/components/recipe/DiscoveryBento.vue'
 import RecipeGrid from '@/components/recipe/RecipeGrid.vue'
 import Button from '@/components/ui/button/Button.vue'
-import { useDiscovery } from '@/composables/useDiscovery'
+
+useSeoMeta({ title: 'Browse recipes', description: 'Search and filter recipes from home cooks: vegan, spicy, quick meals and more.' })
 
 const { data, error, loading, selected, toggle, clear, reload, isFiltered } = useDiscovery()
 const showBento = computed(() => !!data.value?.recipeOfTheDay)

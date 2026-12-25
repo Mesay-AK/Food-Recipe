@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft, Star, Trash2 } from 'lucide-vue-next'
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
 import EmptyState from '@/components/shared/EmptyState.vue'
@@ -10,16 +8,15 @@ import Alert from '@/components/ui/Alert.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import Button from '@/components/ui/button/Button.vue'
-import { useContainer } from '@/composables/useContainer'
-import { messageFor } from '@/composables/useForm'
-import { useRecipeDetail } from '@/composables/useRecipeDetail'
-import { useSession } from '@/composables/useSession'
 
-const props = defineProps<{ id: string }>()
+definePageMeta({ middleware: 'auth' })
+useSeoMeta({ title: 'Manage recipe', robots: 'noindex' })
+
 const route = useRoute()
+const id = computed(() => String(route.params.id))
 const { publishing } = useContainer()
 const { user } = useSession()
-const { data: recipe, error, loading, reload } = useRecipeDetail(() => props.id)
+const { data: recipe, error, loading, reload } = useRecipeDetail(id)
 
 const isOwner = computed(() => !!recipe.value && recipe.value.ownerId === user.value?.id)
 const busy = ref(false)
@@ -41,31 +38,31 @@ async function run(action: () => Promise<void>) {
   }
 }
 
-const setCover = (imageId: string) => run(() => publishing.setCover(props.id, imageId))
+const setCover = (imageId: string) => run(() => publishing.setCover(id.value, imageId))
 function confirmDelete() {
   const imageId = pendingDelete.value
   pendingDelete.value = null
-  if (imageId) void run(() => publishing.deleteImage(props.id, imageId))
+  if (imageId) void run(() => publishing.deleteImage(id.value, imageId))
 }
 </script>
 
 <template>
   <div class="space-y-8">
-    <RouterLink :to="{ name: 'library' }" class="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+    <NuxtLink :to="paths.library" class="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
       <ArrowLeft class="size-4" /> Library
-    </RouterLink>
+    </NuxtLink>
 
     <ErrorState v-if="error" title="We could not load this recipe." @retry="reload" />
     <Skeleton v-else-if="loading && !recipe" class="h-72 w-full" />
     <EmptyState v-else-if="!recipe" title="Recipe not found" />
     <EmptyState v-else-if="!isOwner" title="This is not your recipe" description="Only the author can manage a recipe's photos.">
-      <Button as-child variant="outline"><RouterLink :to="{ name: 'recipe', params: { id } }">View recipe</RouterLink></Button>
+      <Button as-child variant="outline"><NuxtLink :to="paths.recipe(id)">View recipe</NuxtLink></Button>
     </EmptyState>
 
     <template v-else>
       <PageHeader :title="recipe.title" description="Choose the cover photo or remove photos.">
         <template #actions>
-          <Button as-child variant="outline"><RouterLink :to="{ name: 'recipe', params: { id } }">View recipe</RouterLink></Button>
+          <Button as-child variant="outline"><NuxtLink :to="paths.recipe(id)">View recipe</NuxtLink></Button>
         </template>
       </PageHeader>
 

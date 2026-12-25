@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
 import { Lock } from 'lucide-vue-next'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/button/Button.vue'
 import Spinner from '@/components/ui/Spinner.vue'
-import { useContainer } from '@/composables/useContainer'
-import { messageFor } from '@/composables/useForm'
 
 const props = defineProps<{ recipeId: string; price: number; signedIn: boolean }>()
 const { checkout } = useContainer()
@@ -37,7 +34,7 @@ async function buy() {
       <Spinner v-if="starting" /> Buy for {{ price }} ETB
     </Button>
     <Button v-else as-child size="lg">
-      <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }">Sign in to buy · {{ price }} ETB</RouterLink>
+      <NuxtLink :to="{ path: paths.login, query: { redirect: route.fullPath } }">Sign in to buy · {{ price }} ETB</NuxtLink>
     </Button>
     <p class="text-xs text-muted-foreground">You pay securely with Chapa. The server confirms every payment before unlocking.</p>
   </section>

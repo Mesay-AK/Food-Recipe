@@ -1,6 +1,4 @@
-import { computed, onScopeDispose, shallowRef } from 'vue'
 import type { Session } from '@/domain/user'
-import { useContainer } from './useContainer'
 
 /** Reactive view of the signed-in session. */
 export function useSession() {

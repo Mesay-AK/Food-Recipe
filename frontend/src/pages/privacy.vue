@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
 import ProseLayout from '@/components/shared/ProseLayout.vue'
 import { LEGAL_UPDATED, SITE_NAME } from '@/content/site'
 // NOTE: describes what the product actually stores today. Have it reviewed before launch
 // and update it whenever data handling changes (new tables, analytics, third parties).
+
+useSeoMeta({ title: 'Privacy policy' })
 </script>
 
 <template>
@@ -44,7 +45,7 @@ import { LEGAL_UPDATED, SITE_NAME } from '@/content/site'
     <p>
       You can remove your photos from the recipes you manage and clear saved recipes and your shopping list by
       clearing your browser data. To ask about the data we hold or to request deletion of your account, use the
-      contact details on the <RouterLink :to="{ name: 'about' }">About page</RouterLink>; self-service account
+      contact details on the <NuxtLink :to="paths.about">About page</NuxtLink>; self-service account
       deletion is not available yet.
     </p>
 

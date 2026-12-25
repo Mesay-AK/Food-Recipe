@@ -3,7 +3,6 @@ import { ShoppingBasket } from 'lucide-vue-next'
 import Button from '@/components/ui/button/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { useShoppingList } from '@/composables/useShoppingList'
 import { cn } from '@/lib/utils'
 
 const { items, count, toggle, remove, clearChecked } = useShoppingList()

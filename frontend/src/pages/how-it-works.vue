@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
 import CallToAction from '@/components/shared/CallToAction.vue'
 import PageHeader from '@/components/shared/PageHeader.vue'
 import SectionHeading from '@/components/shared/SectionHeading.vue'
@@ -34,6 +33,8 @@ const guides = [
     ],
   },
 ]
+
+useSeoMeta({ title: 'How it works', description: 'How to cook, buy premium recipes and share your own on Beautiful Plate.' })
 </script>
 
 <template>
@@ -49,8 +50,8 @@ const guides = [
       </ol>
     </section>
     <CallToAction title="Ready to start?" description="Questions? The FAQ has answers to the common ones.">
-      <Button as-child size="lg"><RouterLink :to="{ name: 'browse' }">Browse recipes</RouterLink></Button>
-      <Button as-child size="lg" variant="secondary"><RouterLink :to="{ name: 'faq' }">Read the FAQ</RouterLink></Button>
+      <Button as-child size="lg"><NuxtLink :to="paths.browse">Browse recipes</NuxtLink></Button>
+      <Button as-child size="lg" variant="secondary"><NuxtLink :to="paths.faq">Read the FAQ</NuxtLink></Button>
     </CallToAction>
   </div>
 </template>

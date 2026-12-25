@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
 import { ArrowLeft, ArrowRight, ChefHat, Settings2, X } from 'lucide-vue-next'
 import BookmarkButton from '@/components/recipe/BookmarkButton.vue'
 import IngredientChecklist from '@/components/recipe/IngredientChecklist.vue'
@@ -14,19 +12,22 @@ import PriceBadge from '@/components/shared/PriceBadge.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import Button from '@/components/ui/button/Button.vue'
-import { useAsyncData } from '@/composables/useAsyncData'
-import { useContainer } from '@/composables/useContainer'
-import { useCookMode } from '@/composables/useCookMode'
-import { useRecipeDetail } from '@/composables/useRecipeDetail'
-import { useRecipeScaler } from '@/composables/useRecipeScaler'
-import { useSession } from '@/composables/useSession'
-import { useShoppingList } from '@/composables/useShoppingList'
-import { useWakeLock } from '@/composables/useWakeLock'
 import { isPremium } from '@/domain/recipe'
 
-const props = defineProps<{ id: string }>()
+const route = useRoute()
+const id = computed(() => String(route.params.id))
 
-const { data: recipe, error, loading, reload } = useRecipeDetail(() => props.id)
+const { data: recipe, error, loading, reload, ready } = useRecipeDetail(id)
+// Served with the page when it is rendered on the server, so search engines and link previews see it.
+useSeoMeta({
+  title: () => recipe.value?.title ?? 'Recipe',
+  description: () => recipe.value?.description,
+  ogTitle: () => recipe.value?.title,
+  ogDescription: () => recipe.value?.description,
+  ogImage: () => recipe.value?.imageUrl,
+})
+await ready
+if (import.meta.server && !recipe.value && !error.value) setResponseStatus(useRequestEvent()!, 404)
 const scaler = useRecipeScaler(recipe)
 const shopping = useShoppingList()
 const wakeLock = useWakeLock()
@@ -38,9 +39,11 @@ const { recipes } = useContainer()
 const isOwner = computed(() => !!recipe.value && recipe.value.ownerId === user.value?.id)
 const premium = computed(() => !!recipe.value && isPremium(recipe.value))
 // Whether the signed-in reader has already bought this premium recipe.
-const purchase = useAsyncData(
-  async () => (premium.value && isAuthenticated.value && !isOwner.value ? recipes.hasPurchased(props.id) : false),
-  () => [recipe.value?.id, user.value?.id, premium.value].join(),
+// Depends on who is signed in, which the server does not know: fetched in the browser.
+const purchase = useQueryState(
+  () => `purchased-${id.value}`,
+  async () => (premium.value && isAuthenticated.value && !isOwner.value ? recipes.hasPurchased(id.value) : false),
+  { server: false, watch: [() => recipe.value?.id, () => user.value?.id, premium] },
 )
 const locked = computed(() => premium.value && !isOwner.value && purchase.data.value !== true)
 // Do not flash the paywall at someone who has bought it while we are still checking.
@@ -50,7 +53,7 @@ const checked = ref<Set<string>>(new Set())
 const activeStep = ref(0)
 
 // A different recipe starts fresh.
-watch(() => props.id, () => {
+watch(id, () => {
   checked.value = new Set()
   activeStep.value = 0
   scaler.setMultiplier(1)
@@ -108,7 +111,7 @@ onUnmounted(() => {
   </div>
 
   <EmptyState v-else-if="!recipe" title="Recipe not found" description="It may have been removed.">
-    <Button as-child><RouterLink :to="{ name: 'browse' }">Back to recipes</RouterLink></Button>
+    <Button as-child><NuxtLink :to="paths.browse">Back to recipes</NuxtLink></Button>
   </EmptyState>
 
   <article v-else class="space-y-8">
@@ -123,9 +126,9 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
-      <RouterLink :to="{ name: 'browse' }" class="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+      <NuxtLink :to="paths.browse" class="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
         <ArrowLeft class="size-4" /> All recipes
-      </RouterLink>
+      </NuxtLink>
 
       <header class="grid gap-6 lg:grid-cols-2 lg:items-center">
         <div class="relative overflow-hidden rounded-3xl shadow-lift">
@@ -143,7 +146,7 @@ onUnmounted(() => {
             <Button v-if="!locked" size="lg" @click="setCookMode(true)"><ChefHat /> Start cooking</Button>
             <BookmarkButton :recipe-id="recipe.id" :title="recipe.title" />
             <Button v-if="isOwner" as-child variant="outline">
-              <RouterLink :to="{ name: 'manage-recipe', params: { id: recipe.id } }"><Settings2 /> Manage photos</RouterLink>
+              <NuxtLink :to="paths.manage(recipe.id)"><Settings2 /> Manage photos</NuxtLink>
             </Button>
           </div>
         </div>

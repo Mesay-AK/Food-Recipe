@@ -1,4 +1,3 @@
-import { computed, ref } from 'vue'
 import type { Ingredient } from '@/domain/recipe'
 import { ingredientAmount } from '@/domain/scaling'
 import { readStored, writeStored } from '@/infrastructure/storage/localStore'
@@ -12,22 +11,19 @@ export interface ShoppingItem {
 }
 
 const KEY = 'bp:shopping-list'
-const items = ref<ShoppingItem[]>(readStored<ShoppingItem[]>(KEY, []))
-const save = () => writeStored(KEY, items.value)
 
+/** The shopping list, kept in the browser (see useBookmarks for why it is `useState`). */
 export function useShoppingList() {
+  const items = useState<ShoppingItem[]>('shopping-list', () => [])
+  const save = () => writeStored(KEY, items.value)
+
   function addIngredients(recipe: { id: string; title: string }, ingredients: readonly Ingredient[]) {
     const known = new Set(items.value.map((i) => i.key))
     for (const ing of ingredients) {
       const key = `${recipe.id}:${ing.id}`
       if (known.has(key)) continue
       const amount = ingredientAmount(ing)
-      items.value.push({
-        key,
-        text: [amount, ing.name].filter(Boolean).join(' '),
-        recipeTitle: recipe.title,
-        checked: false,
-      })
+      items.value.push({ key, text: [amount, ing.name].filter(Boolean).join(' '), recipeTitle: recipe.title, checked: false })
     }
     save()
   }
@@ -48,3 +44,5 @@ export function useShoppingList() {
 
   return { items, count: computed(() => items.value.length), addIngredients, toggle, remove, clearChecked, hasIngredientsOf }
 }
+
+export const loadShoppingList = () => readStored<ShoppingItem[]>(KEY, [])

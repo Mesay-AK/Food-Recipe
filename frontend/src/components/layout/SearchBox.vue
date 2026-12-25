@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { Search } from 'lucide-vue-next'
 import Input from '@/components/ui/Input.vue'
-import { useRecipeSearch } from '@/composables/useRecipeSearch'
 import { formatMinutes } from '@/domain/recipe'
 
 const { query, results, loading } = useRecipeSearch()
-const router = useRouter()
 const root = ref<HTMLElement | null>(null)
 const open = ref(false)
 
 function go(id: string) {
   open.value = false
   query.value = ''
-  void router.push({ name: 'recipe', params: { id } })
+  void navigateTo(paths.recipe(id))
 }
 
 // Ctrl/Cmd+K focuses the search from anywhere; clicking elsewhere closes the results.

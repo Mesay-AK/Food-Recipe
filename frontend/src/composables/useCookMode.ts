@@ -1,8 +1,5 @@
-import { ref } from 'vue'
-
-/** Shared so App.vue can hide the navbar while the cook-mode view is active. */
-const active = ref(false)
-
+/** Shared so the layout can hide the navbar while cook mode is on. */
 export function useCookMode() {
+  const active = useState('cook-mode', () => false)
   return { active, set: (value: boolean) => (active.value = value) }
 }

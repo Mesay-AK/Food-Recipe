@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Bookmark } from 'lucide-vue-next'
-import { useBookmarks } from '@/composables/useBookmarks'
 import { cn } from '@/lib/utils'
 
 const props = defineProps<{ recipeId: string; title: string }>()
