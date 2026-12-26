@@ -21,7 +21,7 @@ ENV_FILE="$(mktemp)"
 ADMIN=integration-admin-secret-0123456789
 JWT=integration-jwt-secret-0123456789-0123456789
 HOOK=integration-webhook-secret-0123456789-0123456789
-GO_IMAGE=golang:1.25-alpine
+GO_IMAGE=golang:1.26-alpine
 
 cat > "$ENV_FILE" <<ENV
 POSTGRES_USER=postgres
@@ -67,7 +67,7 @@ docker run --rm --name "$TESTS" --network "${PROJECT}_default" \
   "$GO_IMAGE" sh -c '
     set -e
     # 1. schema, permissions, triggers, functions (talks to Hasura only)
-    go test -tags integration -count=1 -v -run "Adapter|Permissions|Triggers|Functions|ComputedFields" ./internal/infrastructure/hasura/
+    go test -tags integration -count=1 -v ./internal/infrastructure/hasura/
     # 2. actions, events and scheduled triggers: Hasura calling the real Go handlers
     go test -tags integration -count=1 -v ./internal/app/
   '
