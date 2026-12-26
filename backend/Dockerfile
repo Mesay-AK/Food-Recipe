@@ -13,7 +13,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 
-FROM alpine:3.21
+FROM alpine:3.25
 
 # ca-certificates: outbound HTTPS to Chapa/Cloudinary. tzdata: correct time zones.
 RUN apk add --no-cache ca-certificates tzdata \
