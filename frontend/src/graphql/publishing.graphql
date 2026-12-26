@@ -1,7 +1,46 @@
-mutation CreateRecipe($title: String!, $description: String!) {
-  insert_recipes_one(object: { title: $title, description: $description }) {
+mutation CreateRecipe($object: recipes_insert_input!) {
+  insert_recipes_one(object: $object) {
     id
     title
+  }
+}
+
+# Replaces the lists wholesale: root fields of a mutation run one after another in a single
+# transaction, so a failure part-way leaves the recipe as it was.
+mutation UpdateRecipe(
+  $id: Int!
+  $set: recipes_set_input!
+  $ingredients: [recipe_ingredients_insert_input!]!
+  $steps: [recipe_steps_insert_input!]!
+  $tags: [recipe_tags_insert_input!]!
+) {
+  update_recipes_by_pk(pk_columns: { id: $id }, _set: $set) {
+    id
+  }
+  delete_recipe_ingredients(where: { recipe_id: { _eq: $id } }) {
+    affected_rows
+  }
+  delete_recipe_steps(where: { recipe_id: { _eq: $id } }) {
+    affected_rows
+  }
+  delete_recipe_tags(where: { recipe_id: { _eq: $id } }) {
+    affected_rows
+  }
+  insert_recipe_ingredients(objects: $ingredients) {
+    affected_rows
+  }
+  insert_recipe_steps(objects: $steps) {
+    affected_rows
+  }
+  insert_recipe_tags(objects: $tags) {
+    affected_rows
+  }
+}
+
+# The Go service deletes the photos from storage too, which a plain delete mutation cannot.
+mutation RemoveRecipe($id: Int!) {
+  delete_recipe(recipe_id: $id) {
+    message
   }
 }
 

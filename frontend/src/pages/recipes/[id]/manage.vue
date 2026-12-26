@@ -62,6 +62,7 @@ function confirmDelete() {
     <template v-else>
       <PageHeader :title="recipe.title" description="Choose the cover photo or remove photos.">
         <template #actions>
+          <Button as-child variant="outline"><NuxtLink :to="paths.edit(id)">Edit details</NuxtLink></Button>
           <Button as-child variant="outline"><NuxtLink :to="paths.recipe(id)">View recipe</NuxtLink></Button>
         </template>
       </PageHeader>

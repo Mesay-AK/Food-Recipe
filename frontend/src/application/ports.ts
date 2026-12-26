@@ -1,5 +1,6 @@
 import type { Category, Creator } from '@/domain/catalogue'
 import type { RecipeFilter } from '@/domain/filters'
+import type { RecipeInput } from '@/domain/recipeDraft'
 import type { PurchaseStatus, Recipe, RecipeSummary } from '@/domain/recipe'
 import type { Session } from '@/domain/user'
 
@@ -38,21 +39,19 @@ export interface AuthGateway {
   resetPassword(token: string, password: string): Promise<void>
 }
 
-export interface PublishInput {
-  title: string
-  description: string
-  /** The first one becomes the cover. */
-  images: File[]
-}
-
 export interface PublishedRecipe {
   id: string
   title: string
 }
 
-/** Write side of recipes: the Go API. */
+/** Write side of recipes. */
 export interface RecipePublisher {
-  create(input: PublishInput): Promise<PublishedRecipe>
+  /** Creates the recipe with its ingredients, steps and tags, then uploads the photos (the first becomes the cover). */
+  create(input: RecipeInput, images: File[]): Promise<PublishedRecipe>
+  /** Replaces the recipe's fields, ingredients, steps and tags in one step. Photos are managed separately. */
+  update(id: string, input: RecipeInput): Promise<void>
+  /** Deletes the recipe and its photos. Refused once someone has bought it. */
+  remove(id: string): Promise<void>
   deleteImage(recipeId: string, imageId: string): Promise<void>
   setFeaturedImage(recipeId: string, imageId: string): Promise<void>
 }

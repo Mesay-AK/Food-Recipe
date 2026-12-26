@@ -54,7 +54,10 @@ const purchased = useQueryState('library-purchased', () => recipes.purchased(), 
           <template #default="{ recipe }">
             <div class="flex flex-col gap-2">
               <RecipeCard :recipe="recipe" />
-              <Button as-child variant="outline" size="sm"><NuxtLink :to="paths.manage(recipe.id)">Manage photos</NuxtLink></Button>
+              <div class="grid grid-cols-2 gap-2">
+                <Button as-child variant="outline" size="sm"><NuxtLink :to="paths.edit(recipe.id)">Edit</NuxtLink></Button>
+                <Button as-child variant="outline" size="sm"><NuxtLink :to="paths.manage(recipe.id)">Photos</NuxtLink></Button>
+              </div>
             </div>
           </template>
         </RecipeGrid>

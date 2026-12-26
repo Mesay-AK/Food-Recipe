@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight, ChefHat, Settings2, X } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, ChefHat, Pencil, Settings2, X } from 'lucide-vue-next'
 import BookmarkButton from '@/components/recipe/BookmarkButton.vue'
 import IngredientChecklist from '@/components/recipe/IngredientChecklist.vue'
 import PaywallCard from '@/components/recipe/PaywallCard.vue'
 import RecipeMetaRow from '@/components/recipe/RecipeMetaRow.vue'
 import ServingScaler from '@/components/recipe/ServingScaler.vue'
 import StepList from '@/components/recipe/StepList.vue'
+import Alert from '@/components/ui/Alert.vue'
 import EmptyState from '@/components/shared/EmptyState.vue'
 import ErrorState from '@/components/shared/ErrorState.vue'
 import PriceBadge from '@/components/shared/PriceBadge.vue'
@@ -130,6 +131,8 @@ onUnmounted(() => {
         <ArrowLeft class="size-4" /> All recipes
       </NuxtLink>
 
+      <Alert v-if="route.query.saved" variant="success">Your changes are saved.</Alert>
+
       <header class="grid gap-6 lg:grid-cols-2 lg:items-center">
         <div class="relative overflow-hidden rounded-3xl shadow-lift">
           <img :src="recipe.imageUrl" :alt="`Photo of ${recipe.title}`" class="aspect-[4/3] size-full object-cover" />
@@ -152,7 +155,10 @@ onUnmounted(() => {
             <Button v-if="!locked" size="lg" @click="setCookMode(true)"><ChefHat /> Start cooking</Button>
             <BookmarkButton :recipe-id="recipe.id" :title="recipe.title" />
             <Button v-if="isOwner" as-child variant="outline">
-              <NuxtLink :to="paths.manage(recipe.id)"><Settings2 /> Manage photos</NuxtLink>
+              <NuxtLink :to="paths.edit(recipe.id)"><Pencil /> Edit</NuxtLink>
+            </Button>
+            <Button v-if="isOwner" as-child variant="outline">
+              <NuxtLink :to="paths.manage(recipe.id)"><Settings2 /> Photos</NuxtLink>
             </Button>
           </div>
         </div>

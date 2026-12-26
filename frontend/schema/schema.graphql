@@ -1357,6 +1357,7 @@ type mutation_root {
   delete single row from the table: "ratings"
   """
   delete_ratings_by_pk(recipe_id: Int!, user_id: uuid!): ratings
+  delete_recipe(recipe_id: Int!): MessageOutput
   delete_recipe_image(image_id: Int!, recipe_id: Int!): MessageOutput
 
   """

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionsAuthGateway } from './actionsAuthGateway'
 import { ActionsPaymentGateway } from './actionsPaymentGateway'
 import { ActionsRecipePublisher, toBase64 } from './actionsRecipePublisher'
+import type { RecipeInput } from '@/domain/recipeDraft'
 import { ApiError } from './apiError'
 import { createApolloClient } from './client'
 import { messageFor } from '~/utils/errors'
@@ -134,6 +135,22 @@ describe('ActionsAuthGateway', () => {
 
 describe('ActionsRecipePublisher', () => {
   const file = (name: string, bytes = 'IMG') => new File([bytes], name, { type: 'image/jpeg' })
+  const input: RecipeInput = {
+    title: 'Doro Wat',
+    description: 'Spicy',
+    categoryId: 10,
+    prepMinutes: 30,
+    cookMinutes: 90,
+    servings: 6,
+    difficulty: 'hard',
+    price: null,
+    tags: ['spicy'],
+    ingredients: [
+      { name: 'Onions', quantity: 6, unit: null, note: null },
+      { name: 'Salt', quantity: null, unit: null, note: 'to taste' },
+    ],
+    steps: [{ instruction: 'Cook the onions', durationMinutes: 60 }],
+  }
 
   it('creates the recipe, then uploads each photo in order', async () => {
     replies.push(
@@ -141,10 +158,30 @@ describe('ActionsRecipePublisher', () => {
       () => ({ data: { upload_recipe_image: { id: 1, image_url: 'https://x/a.jpg', is_featured: true } } }),
       () => ({ data: { upload_recipe_image: { id: 2, image_url: 'https://x/b.jpg', is_featured: false } } }),
     )
-    const out = await new ActionsRecipePublisher(client({ getToken: () => 'tok' })).create({ title: ' Doro Wat ', description: 'Spicy', images: [file('a.jpg'), file('b.jpg')] })
+    const out = await new ActionsRecipePublisher(client({ getToken: () => 'tok' })).create(input, [file('a.jpg'), file('b.jpg')])
     expect(out).toEqual({ id: '9', title: 'Doro Wat' })
     expect(seen.map((s) => s.operation)).toEqual(['CreateRecipe', 'UploadRecipeImage', 'UploadRecipeImage'])
-    expect(seen[0]?.variables).toEqual({ title: 'Doro Wat', description: 'Spicy' })
+    // One nested mutation creates the recipe with its lists; positions are 1-based.
+    expect(seen[0]?.variables).toEqual({
+      object: {
+        title: 'Doro Wat',
+        description: 'Spicy',
+        category_id: 10,
+        prep_minutes: 30,
+        cook_minutes: 90,
+        servings: 6,
+        difficulty: 'hard',
+        price: null,
+        recipe_ingredients: {
+          data: [
+            { position: 1, name: 'Onions', quantity: 6, unit: null, note: null },
+            { position: 2, name: 'Salt', quantity: null, unit: null, note: 'to taste' },
+          ],
+        },
+        recipe_steps: { data: [{ position: 1, instruction: 'Cook the onions', duration_minutes: 60 }] },
+        recipe_tags: { data: [{ tag: 'spicy' }] },
+      },
+    })
     expect(seen[1]?.variables).toMatchObject({ recipeId: 9, filename: 'a.jpg', content: btoa('IMG') })
   })
 
@@ -154,12 +191,33 @@ describe('ActionsRecipePublisher', () => {
       () => ({ data: { upload_recipe_image: { id: 1, image_url: 'https://x/a.jpg', is_featured: true } } }),
       () => ({ errors: [{ message: 'only JPEG, PNG and WebP images are allowed', extensions: { code: 'invalid_image' } }] }),
     )
-    const err = await new ActionsRecipePublisher(client()).create({ title: 'T', description: '', images: [file('a.jpg'), file('b.gif')] }).catch((e) => e)
+    const err = await new ActionsRecipePublisher(client()).create(input, [file('a.jpg'), file('b.gif')]).catch((e) => e)
     expect(err).toMatchObject({ code: 'invalid_image' })
     // the photo that was stored is deleted, then the recipe
     expect(seen.map((s) => s.operation).slice(3)).toEqual(['DeleteRecipeImage', 'DeleteRecipe'])
     expect(seen[3]?.variables).toEqual({ recipeId: 9, imageId: 1 })
     expect(seen[4]?.variables).toEqual({ id: 9 })
+  })
+
+  it('replaces fields and lists in one mutation', async () => {
+    replies.push(() => ({ data: { update_recipes_by_pk: { id: 9 } } }))
+    await new ActionsRecipePublisher(client()).update('9', input)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.operation).toBe('UpdateRecipe')
+    expect(seen[0]?.variables).toMatchObject({
+      id: 9,
+      set: { title: 'Doro Wat', category_id: 10 },
+      ingredients: [{ recipe_id: 9, position: 1, name: 'Onions' }, { recipe_id: 9, position: 2, name: 'Salt' }],
+      steps: [{ recipe_id: 9, position: 1, instruction: 'Cook the onions' }],
+      tags: [{ recipe_id: 9, tag: 'spicy' }],
+    })
+  })
+
+  it('deletes a recipe through the action and surfaces its refusal', async () => {
+    replies.push(() => ({ errors: [{ message: 'this recipe has been bought, so it cannot be deleted', extensions: { code: 'invalid_input' } }] }))
+    const err = await new ActionsRecipePublisher(client()).remove('9').catch((e) => e)
+    expect(seen[0]).toMatchObject({ operation: 'RemoveRecipe', variables: { id: 9 } })
+    expect(err).toMatchObject({ code: 'invalid_input', message: expect.stringContaining('bought') })
   })
 
   it('chooses a cover by marking the photo featured', async () => {

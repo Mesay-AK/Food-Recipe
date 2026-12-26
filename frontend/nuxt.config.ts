@@ -51,6 +51,7 @@ export default defineNuxtConfig({
     '/reset-password': { ssr: false },
     '/payment/**': { ssr: false },
     '/recipes/*/manage': { ssr: false },
+    '/recipes/*/edit': { ssr: false },
     '/**': {
       headers: {
         // Nuxt's server-rendered pages carry a small inline bootstrap script, so scripts need
