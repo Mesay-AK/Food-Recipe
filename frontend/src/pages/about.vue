@@ -22,7 +22,7 @@ const contactEmail = useRuntimeConfig().public.contactEmail || undefined
     <h2>What works today</h2>
     <ul>
       <li>Browsing, searching and filtering recipes.</li>
-      <li>Cook mode, serving scaling, bookmarks and a shopping list.</li>
+      <li>Cook mode, serving scaling, likes, ratings, comments, bookmarks and a shopping list.</li>
       <li>Accounts, publishing a recipe with photos, and managing its photos.</li>
       <li>Buying premium recipes, paid securely through Chapa.</li>
     </ul>

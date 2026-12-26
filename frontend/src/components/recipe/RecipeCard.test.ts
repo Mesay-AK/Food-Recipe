@@ -1,5 +1,5 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RecipeSummary } from '@/domain/recipe'
 import RecipeCard from './RecipeCard.vue'
 
@@ -10,8 +10,6 @@ const recipe: RecipeSummary = {
 }
 
 const render = () => mountSuspended(RecipeCard, { props: { recipe } })
-
-beforeEach(() => localStorage.clear())
 
 describe('RecipeCard', () => {
   it('shows the key facts', async () => {
@@ -29,14 +27,12 @@ describe('RecipeCard', () => {
     expect((await render()).find('img').attributes('alt')).toBe('Photo of Shiro Wat')
   })
 
-  it('toggles the bookmark without navigating', async () => {
+  it('sends a signed-out visitor to sign in instead of bookmarking', async () => {
     const w = await render()
     const button = w.find('button')
     expect(button.attributes('aria-pressed')).toBe('false')
     await button.trigger('click')
-    expect(button.attributes('aria-pressed')).toBe('true')
-    expect(JSON.parse(localStorage.getItem('bp:bookmarks') ?? '[]')).toEqual(['7'])
-    await button.trigger('click')
+    await vi.waitFor(() => expect(useRoute().path).toBe('/login'))
     expect(button.attributes('aria-pressed')).toBe('false')
   })
 })

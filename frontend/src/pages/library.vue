@@ -11,13 +11,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 definePageMeta({ middleware: 'auth' })
 useSeoMeta({ title: 'Your library', robots: 'noindex' })
 
-const { recipes } = useContainer()
+const { recipes, social } = useContainer()
 const { user } = useSession()
 const bookmarks = useBookmarks()
 
 // All three depend on who is signed in, so they are fetched in the browser, not on the server.
 // The first re-reads when bookmarks change, so un-saving a recipe removes it here.
-const saved = useQueryState('library-saved', () => recipes.bookmarked(bookmarks.ids.value), { server: false, watch: [bookmarks.ids] })
+const saved = useQueryState('library-saved', () => social.bookmarkedRecipes(), { server: false, watch: [bookmarks.ids] })
 const mine = useQueryState('library-mine', () => recipes.mine(user.value?.id ?? ''), { server: false })
 const purchased = useQueryState('library-purchased', () => recipes.purchased(), { server: false })
 </script>

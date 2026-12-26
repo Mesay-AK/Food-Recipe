@@ -61,12 +61,6 @@ query RecipeById($id: Int!) {
   }
 }
 
-query RecipesByIds($ids: [Int!]!) {
-  recipes(where: { id: { _in: $ids } }, order_by: [{ created_at: desc }]) {
-    ...RecipeSummaryFields
-  }
-}
-
 query MyRecipes($userId: uuid!) {
   recipes(where: { user_id: { _eq: $userId } }, order_by: [{ created_at: desc }]) {
     ...RecipeSummaryFields

@@ -3,12 +3,14 @@ import { CheckoutService } from '@/application/checkoutService'
 import type { AuthGateway } from '@/application/ports'
 import { PublishingService } from '@/application/publishingService'
 import { RecipeService } from '@/application/recipeService'
+import { SocialService } from '@/application/socialService'
 import { SessionManager } from '@/application/sessionManager'
 import { ActionsAuthGateway } from '@/infrastructure/graphql/actionsAuthGateway'
 import { ActionsPaymentGateway } from '@/infrastructure/graphql/actionsPaymentGateway'
 import { ActionsRecipePublisher } from '@/infrastructure/graphql/actionsRecipePublisher'
 import { createApolloClient } from '@/infrastructure/graphql/client'
 import { HasuraRecipeRepository } from '@/infrastructure/graphql/hasuraRecipeRepository'
+import { HasuraSocialRepository } from '@/infrastructure/graphql/hasuraSocialRepository'
 import { sessionCheckoutMemory } from '@/infrastructure/storage/sessionCheckoutMemory'
 
 /** Everything the UI is allowed to reach. Built by the Nuxt plugin, once per request on the server. */
@@ -19,6 +21,7 @@ export interface Container {
   session: SessionManager
   recipes: RecipeService
   publishing: PublishingService
+  social: SocialService
   checkout: CheckoutService
 }
 
@@ -49,6 +52,7 @@ export function buildContainer(options: ContainerOptions): Container {
     auth,
     session,
     recipes: new RecipeService(new HasuraRecipeRepository(apollo)),
+    social: new SocialService(new HasuraSocialRepository(apollo)),
     publishing: new PublishingService(new ActionsRecipePublisher(apollo)),
     checkout: new CheckoutService(new ActionsPaymentGateway(apollo), sessionCheckoutMemory),
   }

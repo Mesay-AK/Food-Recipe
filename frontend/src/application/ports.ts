@@ -1,3 +1,4 @@
+import type { Comment, RecipeSocial } from '@/domain/social'
 import type { Category, Creator } from '@/domain/catalogue'
 import type { RecipeFilter } from '@/domain/filters'
 import type { RecipeInput } from '@/domain/recipeDraft'
@@ -15,7 +16,6 @@ export interface RecipeRepository {
   list(filter: RecipeFilter, options?: { limit?: number }): Promise<RecipeSummary[]>
   /** Resolves to null when there is no such recipe. */
   get(id: string): Promise<Recipe | null>
-  listByIds(ids: readonly string[]): Promise<RecipeSummary[]>
   /** The signed-in user's own recipes. */
   listMine(userId: string): Promise<RecipeSummary[]>
   /** Recipes the signed-in user has bought. */
@@ -64,4 +64,20 @@ export interface StartedPayment {
 export interface PaymentGateway {
   start(recipeId: string): Promise<StartedPayment>
   verify(txRef: string): Promise<PurchaseStatus>
+}
+
+/** Likes, bookmarks, ratings and comments: stored in the database through Hasura. */
+export interface SocialRepository {
+  /** Counts for everyone; the "mine" fields are false/null when nobody is signed in. */
+  state(recipeId: string): Promise<RecipeSocial>
+  setLiked(recipeId: string, on: boolean): Promise<void>
+  setBookmarked(recipeId: string, on: boolean): Promise<void>
+  /** Creates or replaces the signed-in user's rating. */
+  rate(recipeId: string, stars: number): Promise<void>
+  comments(recipeId: string): Promise<Comment[]>
+  addComment(recipeId: string, body: string): Promise<Comment>
+  deleteComment(commentId: string): Promise<void>
+  /** Ids of the signed-in user's bookmarks, newest first. */
+  bookmarkedIds(): Promise<string[]>
+  bookmarkedRecipes(): Promise<RecipeSummary[]>
 }

@@ -1,20 +1,27 @@
-import { readStored, writeStored } from '@/infrastructure/storage/localStore'
-
-const KEY = 'bp:bookmarks'
-
 /**
- * Saved recipes, kept in the browser. `useState` keeps one shared list per visitor (and never
- * shares it between visitors on the server); the stored list is loaded after the page is in the
- * browser (plugins/local-state.client.ts), so server and browser render the same first HTML.
+ * The signed-in user's bookmarks, stored in the database. `useState` keeps one shared list per
+ * visitor (never shared between visitors on the server); plugins/social.client.ts fills it when
+ * a session starts and empties it when the session ends. Toggling updates the list at once and
+ * puts it back if the server refuses.
  */
 export function useBookmarks() {
+  const { social } = useContainer()
   const ids = useState<string[]>('bookmarks', () => [])
+  const requireSignIn = useRequireSignIn()
+  const notice = useNotice()
+
   const isBookmarked = (id: string) => ids.value.includes(id)
-  function toggle(id: string) {
-    ids.value = isBookmarked(id) ? ids.value.filter((i) => i !== id) : [...ids.value, id]
-    writeStored(KEY, ids.value)
+  async function toggle(id: string) {
+    if (!(await requireSignIn())) return
+    const before = ids.value
+    const on = !isBookmarked(id)
+    ids.value = on ? [id, ...before] : before.filter((i) => i !== id)
+    try {
+      await social.setBookmarked(id, on)
+    } catch (e) {
+      ids.value = before
+      notice.show(messageFor(e))
+    }
   }
   return { ids, count: computed(() => ids.value.length), isBookmarked, toggle }
 }
-
-export const loadBookmarks = () => readStored<string[]>(KEY, [])

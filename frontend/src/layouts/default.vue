@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import AppFooter from '@/components/layout/AppFooter.vue'
+import Alert from '@/components/ui/Alert.vue'
 import AppNavbar from '@/components/layout/AppNavbar.vue'
 
 const { active: cookMode } = useCookMode()
+const notice = useNotice()
 </script>
 
 <template>
@@ -12,4 +14,10 @@ const { active: cookMode } = useCookMode()
     <slot />
   </main>
   <AppFooter v-if="!cookMode" />
+  <div v-if="notice.message.value" class="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md" role="alert">
+    <Alert variant="error" class="shadow-lift">
+      <span class="flex-1">{{ notice.message.value }}</span>
+      <button type="button" class="font-semibold underline-offset-4 hover:underline cursor-pointer" @click="notice.clear">Dismiss</button>
+    </Alert>
+  </div>
 </template>

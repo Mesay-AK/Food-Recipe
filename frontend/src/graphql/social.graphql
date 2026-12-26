@@ -1,0 +1,89 @@
+query RecipeSocialState($id: Int!) {
+  recipes_by_pk(id: $id) {
+    id
+    like_count
+    comment_count
+    is_liked_by_me
+    is_bookmarked_by_me
+    my_rating
+  }
+}
+
+# Inserting twice is harmless: the second insert changes nothing.
+mutation LikeRecipe($recipeId: Int!) {
+  insert_likes_one(object: { recipe_id: $recipeId }, on_conflict: { constraint: likes_pkey, update_columns: [] }) {
+    recipe_id
+  }
+}
+
+# Row permissions limit these to the caller's own rows.
+mutation UnlikeRecipe($recipeId: Int!) {
+  delete_likes(where: { recipe_id: { _eq: $recipeId } }) {
+    affected_rows
+  }
+}
+
+mutation BookmarkRecipe($recipeId: Int!) {
+  insert_bookmarks_one(object: { recipe_id: $recipeId }, on_conflict: { constraint: bookmarks_pkey, update_columns: [] }) {
+    recipe_id
+  }
+}
+
+mutation UnbookmarkRecipe($recipeId: Int!) {
+  delete_bookmarks(where: { recipe_id: { _eq: $recipeId } }) {
+    affected_rows
+  }
+}
+
+mutation RateRecipe($recipeId: Int!, $rating: smallint!) {
+  insert_ratings_one(
+    object: { recipe_id: $recipeId, rating: $rating }
+    on_conflict: { constraint: ratings_pkey, update_columns: [rating] }
+  ) {
+    recipe_id
+    rating
+  }
+}
+
+fragment CommentFields on comments {
+  id
+  body
+  created_at
+  user_id
+  author {
+    id
+    name
+  }
+}
+
+query RecipeComments($recipeId: Int!) {
+  comments(where: { recipe_id: { _eq: $recipeId } }, order_by: [{ created_at: desc }], limit: 100) {
+    ...CommentFields
+  }
+}
+
+mutation AddComment($recipeId: Int!, $body: String!) {
+  insert_comments_one(object: { recipe_id: $recipeId, body: $body }) {
+    ...CommentFields
+  }
+}
+
+mutation DeleteComment($id: Int!) {
+  delete_comments_by_pk(id: $id) {
+    id
+  }
+}
+
+query MyBookmarkIds {
+  bookmarks(order_by: [{ created_at: desc }]) {
+    recipe_id
+  }
+}
+
+query MyBookmarks {
+  bookmarks(order_by: [{ created_at: desc }]) {
+    recipe {
+      ...RecipeSummaryFields
+    }
+  }
+}

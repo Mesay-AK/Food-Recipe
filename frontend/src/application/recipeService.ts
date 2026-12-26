@@ -37,12 +37,6 @@ export class RecipeService {
     return this.repo.get(id)
   }
 
-  /** The user's bookmarked recipes, in the order they were saved (newest first). */
-  async bookmarked(ids: readonly string[]): Promise<RecipeSummary[]> {
-    const found = new Map((await this.repo.listByIds(ids)).map((r) => [r.id, r]))
-    return [...ids].reverse().flatMap((id) => (found.has(id) ? [found.get(id)!] : []))
-  }
-
   mine(userId: string): Promise<RecipeSummary[]> {
     return this.repo.listMine(userId)
   }

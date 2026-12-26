@@ -1015,3 +1015,86 @@ func TestRecipeEditorMutations(t *testing.T) {
 		t.Fatalf("after update: %s", got)
 	}
 }
+
+// The social operations, exactly as the frontend sends them.
+func TestSocialOperationsAsTheFrontendSendsThem(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	fan := newPerson(t, db, tokens, "Fan")
+	r := newRecipe(t, db, chef, "Social Soup", "")
+	vars := map[string]any{"recipeId": r.ID}
+
+	// Liking and bookmarking twice is harmless; unliking an unliked recipe is harmless too.
+	like := `mutation($recipeId:Int!){ insert_likes_one(object:{recipe_id:$recipeId}, on_conflict:{constraint:likes_pkey, update_columns:[]}){ recipe_id } }`
+	mark := `mutation($recipeId:Int!){ insert_bookmarks_one(object:{recipe_id:$recipeId}, on_conflict:{constraint:bookmarks_pkey, update_columns:[]}){ recipe_id } }`
+	gql(t, fan.token, like, vars).ok(t)
+	gql(t, fan.token, like, vars).ok(t)
+	gql(t, fan.token, mark, vars).ok(t)
+	gql(t, fan.token, mark, vars).ok(t)
+	gql(t, "", like, vars).denied(t, "anonymous like")
+
+	state := `query($id:Int!){ recipes_by_pk(id:$id){ like_count comment_count is_liked_by_me is_bookmarked_by_me my_rating } }`
+	read := func(token string) string {
+		return string(gql(t, token, state, map[string]any{"id": r.ID}).ok(t).Data["recipes_by_pk"])
+	}
+	if got := read(fan.token); !strings.Contains(got, `"like_count":1`) || !strings.Contains(got, `"is_liked_by_me":true`) || !strings.Contains(got, `"is_bookmarked_by_me":true`) {
+		t.Fatalf("fan sees: %s", got)
+	}
+	if got := read(""); !strings.Contains(got, `"like_count":1`) || !strings.Contains(got, `"is_liked_by_me":false`) || !strings.Contains(got, `"my_rating":null`) {
+		t.Fatalf("anonymous sees: %s", got)
+	}
+
+	// Another user's delete cannot remove the fan's like; the fan's own delete does.
+	unlike := `mutation($recipeId:Int!){ delete_likes(where:{recipe_id:{_eq:$recipeId}}){ affected_rows } }`
+	if n := gql(t, chef.token, unlike, vars).ok(t).affected(t, "delete_likes"); n != 0 {
+		t.Fatalf("a stranger deleted %d likes", n)
+	}
+	if n := gql(t, fan.token, unlike, vars).ok(t).affected(t, "delete_likes"); n != 1 {
+		t.Fatalf("own unlike affected %d", n)
+	}
+	gql(t, fan.token, unlike, vars).ok(t) // already gone
+
+	// Rating twice keeps one rating (the second replaces the first); the owner may not rate.
+	rate := `mutation($recipeId:Int!,$rating:smallint!){ insert_ratings_one(object:{recipe_id:$recipeId, rating:$rating}, on_conflict:{constraint:ratings_pkey, update_columns:[rating]}){ rating } }`
+	gql(t, fan.token, rate, map[string]any{"recipeId": r.ID, "rating": 5}).ok(t)
+	gql(t, fan.token, rate, map[string]any{"recipeId": r.ID, "rating": 2}).ok(t)
+	if got := read(fan.token); !strings.Contains(got, `"my_rating":2`) {
+		t.Fatalf("rating not replaced: %s", got)
+	}
+	gql(t, chef.token, rate, map[string]any{"recipeId": r.ID, "rating": 5}).denied(t, "rating your own recipe")
+	gql(t, fan.token, rate, map[string]any{"recipeId": r.ID, "rating": 6}).denied(t, "6 stars")
+
+	// Comments: post, read with the author's name (also as a visitor), only the author deletes.
+	add := `mutation($recipeId:Int!,$body:String!){ insert_comments_one(object:{recipe_id:$recipeId, body:$body}){ id body created_at user_id author{ id name } } }`
+	res := gql(t, fan.token, add, map[string]any{"recipeId": r.ID, "body": "Lovely soup"}).ok(t)
+	var c struct {
+		ID     int
+		Author struct{ Name string }
+	}
+	if err := json.Unmarshal(res.Data["insert_comments_one"], &c); err != nil || c.ID == 0 || c.Author.Name != "Fan" {
+		t.Fatalf("comment: %s %v", res.Data["insert_comments_one"], err)
+	}
+	gql(t, fan.token, add, map[string]any{"recipeId": r.ID, "body": "   "}).denied(t, "blank comment")
+	list := `query($recipeId:Int!){ comments(where:{recipe_id:{_eq:$recipeId}}, order_by:[{created_at:desc}], limit:100){ id body author{ name } } }`
+	if n := gql(t, "", list, vars).ok(t).rows(t, "comments"); n != 1 {
+		t.Fatalf("visitor sees %d comments", n)
+	}
+	del := `mutation($id:Int!){ delete_comments_by_pk(id:$id){ id } }`
+	if got := string(gql(t, chef.token, del, map[string]any{"id": c.ID}).ok(t).Data["delete_comments_by_pk"]); got != "null" {
+		t.Fatalf("a stranger deleted the comment: %s", got)
+	}
+	gql(t, fan.token, del, map[string]any{"id": c.ID}).ok(t)
+
+	// My bookmarks, as ids and as full recipe summaries.
+	ids := gql(t, fan.token, `query{ bookmarks(order_by:[{created_at:desc}]){ recipe_id } }`, nil).ok(t)
+	if ids.rows(t, "bookmarks") != 1 {
+		t.Fatalf("bookmarks: %s", ids.Data["bookmarks"])
+	}
+	full := gql(t, fan.token, `query{ bookmarks{ recipe{ id title author{ id name } category{ id } recipe_images{ id image_url is_featured } recipe_tags{ tag } } } }`, nil).ok(t)
+	if !strings.Contains(string(full.Data["bookmarks"]), "Social Soup") {
+		t.Fatalf("bookmarked recipes: %s", full.Data["bookmarks"])
+	}
+	if n := gql(t, chef.token, `query{ bookmarks{ recipe_id } }`, nil).ok(t).rows(t, "bookmarks"); n != 0 {
+		t.Fatal("bookmarks are private to their owner")
+	}
+}

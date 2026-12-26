@@ -70,11 +70,19 @@ const handlers: Record<string, (variables: Json) => Json> = {
       .sort(byRating)
       .slice(0, (v.limit as number | undefined) ?? 24),
   }),
-  RecipesByIds: (v) => ({ recipes: MOCK_RECIPES.filter((r) => (v.ids as number[]).includes(r.id)) }),
   // Nobody is signed in to the sample data, so these are the "nothing yet" answers.
   MyRecipes: (v) => ({ recipes: MOCK_RECIPES.filter((r) => r.user_id === v.userId) }),
   MyPurchases: () => ({ purchases: [] }),
   HasPurchased: () => ({ purchases: [] }),
+  // Nobody is signed in to the sample data: everyone's counts are zero and there is nothing of "mine".
+  RecipeSocialState: (v) => ({
+    recipes_by_pk: MOCK_RECIPES.some((r) => r.id === v.id)
+      ? { id: v.id, like_count: 0, comment_count: 0, is_liked_by_me: false, is_bookmarked_by_me: false, my_rating: null }
+      : null,
+  }),
+  RecipeComments: () => ({ comments: [] }),
+  MyBookmarkIds: () => ({ bookmarks: [] }),
+  MyBookmarks: () => ({ bookmarks: [] }),
   Categories: () => ({ categories: MOCK_CATEGORIES.map(withCount) }),
   CategoryBySlug: (v) => ({ categories: MOCK_CATEGORIES.filter((c) => c.slug === v.slug).map(withCount) }),
   CreatorById: (v) => {
@@ -96,6 +104,8 @@ const TYPE_OF_FIELD: Record<string, string> = {
   recipe_steps: 'recipe_steps',
   purchases: 'purchases',
   categories: 'categories',
+  comments: 'comments',
+  bookmarks: 'bookmarks',
   category: 'categories',
   author: 'users',
   users_by_pk: 'users',

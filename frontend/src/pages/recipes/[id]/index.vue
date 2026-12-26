@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { ArrowLeft, ArrowRight, ChefHat, Pencil, Settings2, X } from 'lucide-vue-next'
+import CommentSection from '@/components/recipe/CommentSection.vue'
+import LikeButton from '@/components/recipe/LikeButton.vue'
+import StarRatingInput from '@/components/recipe/StarRatingInput.vue'
 import BookmarkButton from '@/components/recipe/BookmarkButton.vue'
 import IngredientChecklist from '@/components/recipe/IngredientChecklist.vue'
 import PaywallCard from '@/components/recipe/PaywallCard.vue'
@@ -35,6 +38,13 @@ const wakeLock = useWakeLock()
 const cookMode = useCookMode()
 
 const { user, isAuthenticated } = useSession()
+const social = useRecipeSocial(id)
+const requireSignIn = useRequireSignIn()
+// The average on this page is kept by the database; fetch it again after the reader rates.
+async function rate(stars: number) {
+  await social.rate(stars)
+  await reload()
+}
 const { recipes } = useContainer()
 
 const isOwner = computed(() => !!recipe.value && recipe.value.ownerId === user.value?.id)
@@ -153,6 +163,7 @@ onUnmounted(() => {
           <RecipeMetaRow :recipe="recipe" />
           <div class="flex flex-wrap items-center gap-3 pt-2">
             <Button v-if="!locked" size="lg" @click="setCookMode(true)"><ChefHat /> Start cooking</Button>
+            <LikeButton :liked="social.state.value.liked" :count="social.state.value.likeCount" @toggle="social.toggleLike" />
             <BookmarkButton :recipe-id="recipe.id" :title="recipe.title" />
             <Button v-if="isOwner" as-child variant="outline">
               <NuxtLink :to="paths.edit(recipe.id)"><Pencil /> Edit</NuxtLink>
@@ -196,5 +207,25 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <section v-if="!cookMode.active.value" class="mx-auto max-w-3xl space-y-10 border-t border-border pt-10">
+      <div v-if="!isOwner" class="space-y-2">
+        <h2 class="font-serif text-2xl font-semibold">Rate this recipe</h2>
+        <StarRatingInput :model-value="social.state.value.myRating" @update:model-value="rate" />
+        <p class="text-sm text-muted-foreground" aria-live="polite">
+          <template v-if="social.state.value.myRating">You rated it {{ social.state.value.myRating }} out of 5. Tap a star to change it.</template>
+          <template v-else-if="isAuthenticated">Tap a star to rate it.</template>
+          <template v-else>Sign in to rate it.</template>
+        </p>
+      </div>
+      <CommentSection
+        :comments="social.comments.data.value"
+        :signed-in="isAuthenticated"
+        :current-user-id="user?.id ?? null"
+        :add="social.addComment"
+        @remove="social.deleteComment"
+        @sign-in="requireSignIn"
+      />
+    </section>
   </article>
 </template>

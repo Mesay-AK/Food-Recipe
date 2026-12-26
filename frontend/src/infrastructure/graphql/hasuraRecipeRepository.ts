@@ -12,7 +12,6 @@ import {
   MyRecipesDocument,
   RecipeByIdDocument,
   RecipeListDocument,
-  RecipesByIdsDocument,
   type Recipes_Bool_Exp,
 } from '@/gql/graphql'
 import { toCategory, toCreator, toRecipe, toSummary } from './mappers'
@@ -62,13 +61,6 @@ export class HasuraRecipeRepository implements RecipeRepository {
     if (!Number.isInteger(numericId)) return null
     const data = await this.read(RecipeByIdDocument, { id: numericId }, 'Could not load the recipe')
     return data.recipes_by_pk ? toRecipe(data.recipes_by_pk) : null
-  }
-
-  async listByIds(ids: readonly string[]): Promise<RecipeSummary[]> {
-    const numeric = ids.map(Number).filter(Number.isInteger)
-    if (numeric.length === 0) return []
-    const data = await this.read(RecipesByIdsDocument, { ids: numeric }, 'Could not load recipes')
-    return data.recipes.map(toSummary)
   }
 
   async listMine(userId: string): Promise<RecipeSummary[]> {
