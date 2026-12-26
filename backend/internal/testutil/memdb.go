@@ -301,3 +301,42 @@ func (m *MemDB) DeleteExpiredTokens(_ context.Context) (int, error) {
 	}
 	return n, nil
 }
+
+func (m *MemDB) ListRecipeImages(_ context.Context, recipeID int) ([]domain.RecipeImage, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.RecipeImage
+	for _, img := range m.Images {
+		if img.RecipeID == recipeID {
+			out = append(out, img)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemDB) CountPurchases(_ context.Context, recipeID int) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, p := range m.Purchases {
+		if p.RecipeID == recipeID {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *MemDB) DeleteRecipe(_ context.Context, recipeID int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.Recipes[recipeID]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(m.Recipes, recipeID)
+	for id, img := range m.Images {
+		if img.RecipeID == recipeID {
+			delete(m.Images, id)
+		}
+	}
+	return nil
+}

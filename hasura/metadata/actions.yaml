@@ -85,6 +85,16 @@ actions:
           value_from_env: WEBHOOK_SECRET
     permissions:
       - role: user
+  - name: delete_recipe
+    definition:
+      handler: "{{ACTIONS_BASE_URL}}/actions/delete_recipe"
+      kind: synchronous
+      forward_client_headers: true
+      headers:
+        - name: X-Webhook-Secret
+          value_from_env: WEBHOOK_SECRET
+    permissions:
+      - role: user
   - name: initiate_payment
     definition:
       handler: "{{ACTIONS_BASE_URL}}/actions/initiate_payment"

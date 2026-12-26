@@ -159,3 +159,33 @@ func TestDeleteImageOwnership(t *testing.T) {
 		t.Fatal("owner delete should remove both the object and the row")
 	}
 }
+
+func TestDeleteRecipe(t *testing.T) {
+	svc, db, objs := setup()
+	_, _ = svc.AddImage(ctx, "owner", 1, upload(jpeg))
+	_, _ = svc.AddImage(ctx, "owner", 1, upload(jpeg))
+
+	if err := svc.DeleteRecipe(ctx, "mallory", 1); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("non-owner: %v", err)
+	}
+	if err := svc.DeleteRecipe(ctx, "owner", 99); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("missing: %v", err)
+	}
+	if len(db.Recipes) != 1 || objs.Count() != 2 {
+		t.Fatal("a refused delete must change nothing")
+	}
+
+	// Once someone has started buying it, it stays.
+	_ = db.InsertPendingPurchase(ctx, domain.Purchase{UserID: "buyer", RecipeID: 1, TxRef: "r1"})
+	if err := svc.DeleteRecipe(ctx, "owner", 1); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("bought recipe: %v", err)
+	}
+	delete(db.Purchases, "r1")
+
+	if err := svc.DeleteRecipe(ctx, "owner", 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(db.Recipes) != 0 || len(db.Images) != 0 || objs.Count() != 0 {
+		t.Fatalf("recipes=%d rows=%d files=%d", len(db.Recipes), len(db.Images), objs.Count())
+	}
+}

@@ -36,6 +36,11 @@ type Store interface {
 	DeleteRecipeImage(ctx context.Context, imageID int) error
 	InsertRecipeImage(ctx context.Context, recipeID int, imageURL string, featured bool) (domain.RecipeImage, error)
 	CountRecipeImages(ctx context.Context, recipeID int) (int, error)
+	ListRecipeImages(ctx context.Context, recipeID int) ([]domain.RecipeImage, error)
+	// CountPurchases counts every purchase row of the recipe, whatever its status.
+	CountPurchases(ctx context.Context, recipeID int) (int, error)
+	// DeleteRecipe removes the recipe with its steps, ingredients, tags, photos' rows, likes and comments.
+	DeleteRecipe(ctx context.Context, recipeID int) error
 }
 
 // Objects is the image store.
@@ -184,4 +189,40 @@ func (s *Service) DeleteImage(ctx context.Context, userID string, recipeID, imag
 		return err
 	}
 	return s.store.DeleteRecipeImage(ctx, imageID)
+}
+
+// DeleteRecipe deletes a recipe on behalf of its owner, then its photos from storage.
+// A recipe someone has started or finished buying is kept: buyers paid for access to it.
+// The database row goes first, so a failure never leaves a recipe whose photos are gone;
+// a photo that cannot be removed afterwards is logged and left for a later cleanup.
+func (s *Service) DeleteRecipe(ctx context.Context, userID string, recipeID int) error {
+	recipe, err := s.store.GetRecipe(ctx, recipeID)
+	if err != nil {
+		return err
+	}
+	if recipe.OwnerID != userID {
+		return domain.ErrForbidden
+	}
+	bought, err := s.store.CountPurchases(ctx, recipeID)
+	if err != nil {
+		return err
+	}
+	if bought > 0 {
+		return domain.Invalid("this recipe has been bought, so it cannot be deleted")
+	}
+	images, err := s.store.ListRecipeImages(ctx, recipeID)
+	if err != nil {
+		return err
+	}
+	if err := s.store.DeleteRecipe(ctx, recipeID); err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	for _, img := range images {
+		if err := s.objects.Delete(cctx, img.URL); err != nil {
+			slog.Error("removing a deleted recipe's photo failed", "recipe_id", recipeID, "url", img.URL, "error", err)
+		}
+	}
+	return nil
 }

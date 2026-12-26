@@ -125,3 +125,67 @@ func (c *Client) CountRecipeImages(ctx context.Context, recipeID int) (int, erro
 	}
 	return res.Agg.Aggregate.Count, nil
 }
+
+// ListRecipeImages returns every photo of a recipe.
+func (c *Client) ListRecipeImages(ctx context.Context, recipeID int) ([]domain.RecipeImage, error) {
+	const q = `
+		query ($where: recipe_images_bool_exp!) {
+			recipe_images(where: $where, order_by: {id: asc}) { id recipe_id image_url is_featured }
+		}`
+	var res struct {
+		Images []struct {
+			ID         int    `json:"id"`
+			RecipeID   int    `json:"recipe_id"`
+			ImageURL   string `json:"image_url"`
+			IsFeatured bool   `json:"is_featured"`
+		} `json:"recipe_images"`
+	}
+	if err := c.query(ctx, q, map[string]interface{}{"where": eq("recipe_id", recipeID)}, &res); err != nil {
+		return nil, err
+	}
+	out := make([]domain.RecipeImage, 0, len(res.Images))
+	for _, i := range res.Images {
+		out = append(out, domain.RecipeImage{ID: i.ID, RecipeID: i.RecipeID, URL: i.ImageURL, IsFeatured: i.IsFeatured})
+	}
+	return out, nil
+}
+
+// CountPurchases counts the recipe's purchase rows of any status.
+func (c *Client) CountPurchases(ctx context.Context, recipeID int) (int, error) {
+	const q = `
+		query ($where: purchases_bool_exp!) {
+			purchases_aggregate(where: $where) { aggregate { count } }
+		}`
+	var res struct {
+		Agg struct {
+			Aggregate struct {
+				Count int `json:"count"`
+			} `json:"aggregate"`
+		} `json:"purchases_aggregate"`
+	}
+	if err := c.query(ctx, q, map[string]interface{}{"where": eq("recipe_id", recipeID)}, &res); err != nil {
+		return 0, err
+	}
+	return res.Agg.Aggregate.Count, nil
+}
+
+// DeleteRecipe deletes the recipe row; the database cascades to its steps, ingredients,
+// tags, photo rows, likes, bookmarks, ratings and comments.
+func (c *Client) DeleteRecipe(ctx context.Context, recipeID int) error {
+	const q = `
+		mutation ($where: recipes_bool_exp!) {
+			delete_recipes(where: $where) { affected_rows }
+		}`
+	var res struct {
+		Delete struct {
+			AffectedRows int `json:"affected_rows"`
+		} `json:"delete_recipes"`
+	}
+	if err := c.query(ctx, q, map[string]interface{}{"where": eq("id", recipeID)}, &res); err != nil {
+		return fmt.Errorf("deleting recipe: %w", err)
+	}
+	if res.Delete.AffectedRows == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}

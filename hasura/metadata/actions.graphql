@@ -15,6 +15,9 @@ type Mutation {
   # up to 5 MB, at most 10 photos per recipe, owner only.
   upload_recipe_image(recipe_id: Int!, filename: String!, content_base64: String!): RecipeImageOutput
   delete_recipe_image(recipe_id: Int!, image_id: Int!): MessageOutput
+  # Owner only. Refused once anyone has bought (or started buying) the recipe. Also removes
+  # the photos from storage, which a plain delete_recipes mutation could not.
+  delete_recipe(recipe_id: Int!): MessageOutput
 
   initiate_payment(recipe_id: Int!): PaymentOutput
   verify_payment(tx_ref: String!): VerifyPaymentOutput

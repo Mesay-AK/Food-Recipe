@@ -954,3 +954,64 @@ func TestCatalogueQueriesWorkForAnonymousVisitors(t *testing.T) {
 		t.Fatalf("category+author filter: %s", res.Data["recipes"])
 	}
 }
+
+// The recipe editor's two writes, exactly as the frontend sends them, as a signed-in user.
+func TestRecipeEditorMutations(t *testing.T) {
+	db, tokens := setup(t)
+	chef := newPerson(t, db, tokens, "Chef")
+	other := newPerson(t, db, tokens, "Other")
+
+	create := `mutation($o: recipes_insert_input!){ insert_recipes_one(object:$o){ id title } }`
+	res := gql(t, chef.token, create, map[string]any{"o": map[string]any{
+		"title": "Editor Stew", "description": "d", "category_id": 1, "prep_minutes": 10, "cook_minutes": 20, "servings": 4, "difficulty": "easy", "price": nil,
+		"recipe_ingredients": map[string]any{"data": []map[string]any{
+			{"position": 1, "name": "Onion", "quantity": 2, "unit": nil, "note": nil},
+			{"position": 2, "name": "Salt", "quantity": nil, "unit": nil, "note": "to taste"},
+		}},
+		"recipe_steps": map[string]any{"data": []map[string]any{{"position": 1, "instruction": "Chop", "duration_minutes": 5}}},
+		"recipe_tags":  map[string]any{"data": []map[string]any{{"tag": "vegan"}}},
+	}}).ok(t)
+	var created struct{ ID int }
+	if err := json.Unmarshal(res.Data["insert_recipes_one"], &created); err != nil || created.ID == 0 {
+		t.Fatalf("create: %s %v", res.Data["insert_recipes_one"], err)
+	}
+	t.Cleanup(func() {
+		gql(t, "admin", `mutation($id:Int!){delete_recipes_by_pk(id:$id){id}}`, map[string]any{"id": created.ID})
+	})
+
+	counts := func() string {
+		r := gql(t, chef.token, `query($id:Int!){ recipes_by_pk(id:$id){ title servings recipe_ingredients(order_by:{position:asc}){name} recipe_steps{instruction} recipe_tags{tag} } }`, map[string]any{"id": created.ID}).ok(t)
+		return string(r.Data["recipes_by_pk"])
+	}
+	if got := counts(); !strings.Contains(got, `"Onion"`) || !strings.Contains(got, `"Chop"`) || !strings.Contains(got, `"vegan"`) {
+		t.Fatalf("nested rows missing: %s", got)
+	}
+
+	update := `mutation($id:Int!,$set:recipes_set_input!,$ingredients:[recipe_ingredients_insert_input!]!,$steps:[recipe_steps_insert_input!]!,$tags:[recipe_tags_insert_input!]!){
+		update_recipes_by_pk(pk_columns:{id:$id}, _set:$set){ id }
+		delete_recipe_ingredients(where:{recipe_id:{_eq:$id}}){ affected_rows }
+		delete_recipe_steps(where:{recipe_id:{_eq:$id}}){ affected_rows }
+		delete_recipe_tags(where:{recipe_id:{_eq:$id}}){ affected_rows }
+		insert_recipe_ingredients(objects:$ingredients){ affected_rows }
+		insert_recipe_steps(objects:$steps){ affected_rows }
+		insert_recipe_tags(objects:$tags){ affected_rows }
+	}`
+	vars := func(id int, title string) map[string]any {
+		return map[string]any{"id": id, "set": map[string]any{"title": title, "servings": 6},
+			"ingredients": []map[string]any{{"recipe_id": id, "position": 1, "name": "Garlic", "quantity": 3}},
+			"steps":       []map[string]any{{"recipe_id": id, "position": 1, "instruction": "Fry"}, {"recipe_id": id, "position": 2, "instruction": "Serve"}},
+			"tags":        []map[string]any{{"recipe_id": id, "tag": "spicy"}}}
+	}
+	// A stranger cannot rewrite someone else's recipe, and nothing of it changes.
+	gql(t, other.token, update, vars(created.ID, "Hijacked")).denied(t, "another user's update")
+	if got := counts(); strings.Contains(got, "Hijacked") || !strings.Contains(got, `"Onion"`) {
+		t.Fatalf("stranger changed the recipe: %s", got)
+	}
+	// The owner's update replaces fields and all three lists.
+	gql(t, chef.token, update, vars(created.ID, "Edited Stew")).ok(t)
+	got := counts()
+	if !strings.Contains(got, "Edited Stew") || !strings.Contains(got, `"servings":6`) || strings.Contains(got, "Onion") || strings.Contains(got, "vegan") ||
+		!strings.Contains(got, "Garlic") || !strings.Contains(got, "Serve") || !strings.Contains(got, "spicy") {
+		t.Fatalf("after update: %s", got)
+	}
+}

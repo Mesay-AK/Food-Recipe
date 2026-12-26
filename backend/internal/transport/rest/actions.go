@@ -121,6 +121,9 @@ type (
 		RecipeID int `json:"recipe_id"`
 		ImageID  int `json:"image_id"`
 	}
+	deleteRecipeInput struct {
+		RecipeID int `json:"recipe_id"`
+	}
 	initiatePaymentInput struct {
 		RecipeID int `json:"recipe_id"`
 	}
@@ -143,6 +146,7 @@ func (s *Server) registerActions(router *gin.Engine, opts Options) {
 	// ---- signed-in users ----
 	g.POST("/upload_recipe_image", action(true, uploadBodyLimit, s.actionUploadImage, withNotFound("Recipe not found")))
 	g.POST("/delete_recipe_image", action(true, actionBodyLimit, s.actionDeleteImage, withNotFound("Image not found in this recipe")))
+	g.POST("/delete_recipe", action(true, actionBodyLimit, s.actionDeleteRecipe, withNotFound("Recipe not found")))
 	g.POST("/initiate_payment", action(true, actionBodyLimit, s.actionInitiatePayment,
 		withNotFound("Recipe not found"),
 		withFallback(http.StatusBadGateway, apierror.PaymentProvider, "Could not start payment")))
@@ -264,6 +268,13 @@ func (s *Server) actionDeleteImage(ctx context.Context, call actionCall[deleteIm
 		return nil, err
 	}
 	return ok("image deleted"), nil
+}
+
+func (s *Server) actionDeleteRecipe(ctx context.Context, call actionCall[deleteRecipeInput]) (any, error) {
+	if err := s.deps.Recipes.DeleteRecipe(ctx, call.UserID, call.In.RecipeID); err != nil {
+		return nil, err
+	}
+	return ok("recipe deleted"), nil
 }
 
 // ---- payments ----

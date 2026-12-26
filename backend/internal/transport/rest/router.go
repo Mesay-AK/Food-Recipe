@@ -41,6 +41,7 @@ type PaymentService interface {
 
 type RecipeService interface {
 	DeleteImage(ctx context.Context, userID string, recipeID, imageID int) error
+	DeleteRecipe(ctx context.Context, userID string, recipeID int) error
 	AddImage(ctx context.Context, userID string, recipeID int, up recipe.Upload) (domain.RecipeImage, error)
 }
 

@@ -435,6 +435,16 @@ func TestActions_UploadAndDeletePhotosThroughHasura(t *testing.T) {
 	if count() != 2 || s.objects.Count() != 2 {
 		t.Fatalf("after delete rows=%d objects=%d", count(), s.objects.Count())
 	}
+
+	// Deleting the recipe removes the row (and its photos' rows) and the stored files.
+	delRecipe := `mutation($r:Int!){ delete_recipe(recipe_id:$r){ message } }`
+	call(t, other.token, "", delRecipe, map[string]any{"r": rec.ID}).fails(t, "forbidden")
+	call(t, owner.token, "", delRecipe, map[string]any{"r": rec.ID}).ok(t)
+	gone := call(t, "admin", "", `query($r:Int!){ recipes_by_pk(id:$r){ id } }`, map[string]any{"r": rec.ID}).ok(t)
+	if string(gone.Data["recipes_by_pk"]) != "null" || count() != 0 || s.objects.Count() != 0 {
+		t.Fatalf("after recipe delete: %s rows=%d objects=%d", gone.Data["recipes_by_pk"], count(), s.objects.Count())
+	}
+	call(t, owner.token, "", delRecipe, map[string]any{"r": rec.ID}).fails(t, "not_found")
 }
 
 func TestActions_BuyingARecipeThroughHasura(t *testing.T) {
@@ -637,7 +647,7 @@ func TestMetadata_IsConsistentAndDeclaresEverythingWeRely(t *testing.T) {
 	meta := metadata(t, "export_metadata")
 	for _, want := range []string{
 		"login", "register", "refresh_token", "logout", "forgot_password", "reset_password",
-		"upload_recipe_image", "delete_recipe_image", "initiate_payment", "verify_payment", // actions
+		"upload_recipe_image", "delete_recipe_image", "delete_recipe", "initiate_payment", "verify_payment", // actions
 		"user_registered", "purchase_status_changed", // event triggers
 		"cleanup_expired_tokens", // cron trigger
 	} {

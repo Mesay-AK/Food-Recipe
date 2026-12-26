@@ -160,6 +160,7 @@ browser therefore talks to one endpoint with one token, while everything that ne
 | `forgot_password(email)`, `reset_password(token, password)` | anyone | Emailed single-use link; resetting signs out everywhere. |
 | `upload_recipe_image(recipe_id, filename, content_base64)` | owner | Stores the photo in Cloudinary and adds the row. JPEG/PNG/WebP (checked by content, not name), up to 5 MB, at most 10 per recipe. The first becomes the cover. |
 | `delete_recipe_image(recipe_id, image_id)` | owner | Removes the file and the row. |
+| `delete_recipe(recipe_id)` | owner | Deletes the recipe and its photos (files and rows). Refused once anyone has bought or started buying it. |
 | `initiate_payment(recipe_id)` -> `checkout_url`, `tx_ref` | signed in | Starts a Chapa payment; the server sets the price. |
 | `verify_payment(tx_ref)` -> `status` | the buyer | Confirms with Chapa and unlocks the recipe once paid. |
 
