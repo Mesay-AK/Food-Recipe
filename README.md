@@ -55,7 +55,7 @@ signature format), SMTP and Cloudinary; those are exercised through fakes in the
 
 ## Quick start
 
-Requirements: Go 1.25+, Docker (for the full stack).
+Requirements: Go 1.26+, Docker (for the full stack).
 
 ```bash
 cp .env.example .env        # then fill in the values; secrets must be >= 32 chars
@@ -217,8 +217,8 @@ golangci-lint and govulncheck.
   HMAC signature.
 * Uploads: content type is sniffed from the bytes (not trusted from the client),
   filenames are generated server-side, sizes are limited.
-* Rate limits are per client IP and per instance (in memory). Set `TRUSTED_PROXIES` when
-  running behind a reverse proxy, otherwise all clients share the proxy's address.
-* Add a unique constraint on `users.email` and `purchases.tx_ref` (see
-  [docs/hasura.md](docs/hasura.md)); the application-level checks are racy on their own.
-
+* Rate limits are per client address and per instance (in memory). The full list of protections,
+  and what to configure when you deploy (TLS proxy, `X-Forwarded-For`, `NUXT_TRUST_PROXY`), is in
+  [docs/security.md](docs/security.md).
+* `users.email` and `purchases.tx_ref` have unique constraints in the migrations; the
+  application-level checks are only a friendlier first line.

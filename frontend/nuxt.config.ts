@@ -32,6 +32,11 @@ export default defineNuxtConfig({
     // Server only. Where the server reaches Hasura (SSR queries and the /v1/graphql proxy).
     // Override at run time with NUXT_HASURA_URL (in compose: http://hasura:8080).
     hasuraUrl: 'http://localhost:8080',
+    // Set NUXT_TRUST_PROXY=true only behind a reverse proxy that overwrites X-Forwarded-For with the real
+    // client address; otherwise clients could pick their own address and dodge the rate limits.
+    trustProxy: false,
+    // Lets the browser run schema introspection through the proxy (NUXT_ALLOW_INTROSPECTION). Dev tools only.
+    allowIntrospection: false,
     public: {
       // "true" serves built-in sample recipes instead of calling Hasura (NUXT_PUBLIC_USE_MOCKS).
       useMocks: 'false',
@@ -52,17 +57,6 @@ export default defineNuxtConfig({
     '/payment/**': { ssr: false },
     '/recipes/*/manage': { ssr: false },
     '/recipes/*/edit': { ssr: false },
-    '/**': {
-      headers: {
-        // Nuxt's server-rendered pages carry a small inline bootstrap script, so scripts need
-        // 'unsafe-inline' until a nonce-based policy (nuxt-security) is added.
-        'Content-Security-Policy':
-          "default-src 'self'; img-src 'self' data: https://res.cloudinary.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'strict-origin-when-cross-origin',
-        'X-Frame-Options': 'DENY',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), screen-wake-lock=(self)',
-      },
-    },
+    // Security headers are not here: see src/server/middleware/security-headers.ts.
   },
 })

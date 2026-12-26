@@ -12,6 +12,6 @@ export default defineConfig({
     environment: 'happy-dom',
     environmentOptions: { happyDOM: { url: 'http://localhost:3000' } },
     setupFiles: ['tests/setup.ts'],
-    include: ['src/domain/**/*.test.ts', 'src/application/**/*.test.ts', 'src/infrastructure/**/*.test.ts', 'src/content/faq.test.ts'],
+    include: ['src/domain/**/*.test.ts', 'src/application/**/*.test.ts', 'src/infrastructure/**/*.test.ts', 'src/content/faq.test.ts', 'src/server/**/*.test.ts'],
   },
 })
