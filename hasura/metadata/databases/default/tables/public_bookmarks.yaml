@@ -16,6 +16,7 @@ select_permissions:
         user_id:
           _eq: X-Hasura-User-Id
       allow_aggregations: true
+      limit: 500
 insert_permissions:
   - role: user
     permission:

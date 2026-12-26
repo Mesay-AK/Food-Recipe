@@ -21,6 +21,7 @@ select_permissions:
                 _is_null: true
             - price:
                 _eq: 0
+      limit: 500
   - role: user
     permission:
       columns:
@@ -44,6 +45,7 @@ select_permissions:
                       _eq: X-Hasura-User-Id
                   - status:
                       _eq: success
+      limit: 500
 insert_permissions:
   - role: user
     permission:

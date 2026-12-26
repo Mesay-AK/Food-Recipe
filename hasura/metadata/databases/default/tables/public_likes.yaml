@@ -9,21 +9,16 @@ object_relationships:
     using:
       foreign_key_constraint_on: user_id
 select_permissions:
-  - role: anonymous
-    permission:
-      columns:
-        - user_id
-        - recipe_id
-        - created_at
-      filter: {}
-      allow_aggregations: true
   - role: user
     permission:
       columns:
         - user_id
         - recipe_id
         - created_at
-      filter: {}
+      filter:
+        user_id:
+          _eq: X-Hasura-User-Id
+      limit: 500
       allow_aggregations: true
 insert_permissions:
   - role: user

@@ -25,6 +25,7 @@ select_permissions:
       computed_fields:
         - recipe_count
       filter: {}
+      limit: 100
       allow_aggregations: true
   - role: user
     permission:
@@ -35,6 +36,7 @@ select_permissions:
       computed_fields:
         - recipe_count
       filter: {}
+      limit: 100
       allow_aggregations: true
 event_triggers:
   - name: user_registered

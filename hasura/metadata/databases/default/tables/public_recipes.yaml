@@ -141,6 +141,7 @@ select_permissions:
         - my_rating
         - is_unlocked
       filter: {}
+      limit: 100
       allow_aggregations: true
   - role: user
     permission:
@@ -170,6 +171,7 @@ select_permissions:
         - my_rating
         - is_unlocked
       filter: {}
+      limit: 100
       allow_aggregations: true
 insert_permissions:
   - role: user

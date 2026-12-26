@@ -19,6 +19,7 @@ select_permissions:
         - created_at
         - updated_at
       filter: {}
+      limit: 100
       allow_aggregations: true
   - role: user
     permission:
@@ -30,6 +31,7 @@ select_permissions:
         - created_at
         - updated_at
       filter: {}
+      limit: 100
       allow_aggregations: true
 insert_permissions:
   - role: user

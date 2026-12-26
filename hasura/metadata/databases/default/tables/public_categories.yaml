@@ -18,6 +18,7 @@ select_permissions:
         - slug
         - description
       filter: {}
+      limit: 100
       allow_aggregations: true
   - role: user
     permission:
@@ -27,4 +28,5 @@ select_permissions:
         - slug
         - description
       filter: {}
+      limit: 100
       allow_aggregations: true
