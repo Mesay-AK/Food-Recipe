@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- build: install, generate GraphQL types, build the Nuxt server ----
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json .npmrc ./
@@ -13,7 +13,7 @@ RUN npm run build
 
 # ---- runtime: Nuxt's self-contained server, non-root ----
 # .output bundles the server and the few dependencies it needs; no node_modules, no sources.
-FROM node:22-alpine
+FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 COPY --from=build --chown=node:node /app/.output ./.output
