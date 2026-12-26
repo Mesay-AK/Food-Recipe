@@ -37,6 +37,9 @@ services:
       HASURA_GRAPHQL_ADMIN_SECRET: ${HASURA_GRAPHQL_ADMIN_SECRET}
       HASURA_GRAPHQL_JWT_SECRET: ${HASURA_GRAPHQL_JWT_SECRET}
       HASURA_GRAPHQL_UNAUTHORIZED_ROLE: ${HASURA_GRAPHQL_UNAUTHORIZED_ROLE}
+      # Dev mode would put SQL and internal error details in API responses.
+      HASURA_GRAPHQL_DEV_MODE: "false"
+      HASURA_GRAPHQL_ENABLE_TELEMETRY: "false"
       # Where Hasura sends actions, event triggers and scheduled triggers (hasura/metadata),
       # and the shared secret that proves to the backend the call came from Hasura. This is
       # the only application secret Hasura receives.
@@ -54,8 +57,9 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    # Only Hasura (and a reverse proxy you run, for the Chapa webhook) needs to reach the backend.
     ports:
-      - "${BACKEND_PORT:-8081}:${BACKEND_PORT:-8081}"
+      - "127.0.0.1:${BACKEND_PORT:-8081}:${BACKEND_PORT:-8081}"
     depends_on:
       hasura:
         condition: service_healthy
@@ -66,6 +70,10 @@ services:
     environment:
       # Inside the compose network Hasura is reachable by service name.
       HASURA_GRAPHQL_ENDPOINT: http://hasura:8080/v1/graphql
+      # The only caller is Hasura, on the private compose network; it passes along the client
+      # address that the frontend server worked out (X-Forwarded-For). Without this, every login
+      # attempt would appear to come from Hasura and share one rate-limit bucket.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     read_only: true
     cap_drop: [ALL]
     security_opt:
@@ -87,6 +95,9 @@ services:
       NUXT_HASURA_URL: http://hasura:8080
       # "true" serves the built-in sample recipes instead of reading Hasura.
       NUXT_PUBLIC_USE_MOCKS: ${NUXT_PUBLIC_USE_MOCKS:-false}
+      # Set to true only behind a reverse proxy that overwrites X-Forwarded-For with the real client
+      # address (see docs/security.md). Otherwise clients could pick their own address.
+      NUXT_TRUST_PROXY: ${NUXT_TRUST_PROXY:-false}
       NUXT_PUBLIC_CONTACT_EMAIL: ${NUXT_PUBLIC_CONTACT_EMAIL:-}
     read_only: true
     tmpfs:

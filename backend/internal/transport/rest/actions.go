@@ -135,13 +135,20 @@ type (
 func (s *Server) registerActions(router *gin.Engine, opts Options) {
 	g := router.Group("/actions", middleware.RequireWebhookSecret(opts.HasuraWebhookSecret))
 
-	// ---- accounts (public; rate limited per client IP like the REST routes) ----
-	g.POST("/login", middleware.RateLimit(12*time.Second, 5), action(false, actionBodyLimit, s.actionLogin))
-	g.POST("/register", middleware.RateLimit(2*time.Minute, 5), action(false, actionBodyLimit, s.actionRegister))
-	g.POST("/refresh_token", middleware.RateLimit(2*time.Second, 10), action(false, actionBodyLimit, s.actionRefresh))
+	// A refused request must be answered in the action error shape, or Hasura cannot parse it.
+	limit := func(every time.Duration, burst int) gin.HandlerFunc {
+		return middleware.RateLimit(every, burst, middleware.OnLimited(func(c *gin.Context) {
+			actionFail(c, http.StatusTooManyRequests, apierror.TooManyRequests, "Too many requests, try again later")
+		}))
+	}
+
+	// ---- accounts (public; rate limited per client IP) ----
+	g.POST("/login", limit(12*time.Second, 5), action(false, actionBodyLimit, s.actionLogin))
+	g.POST("/register", limit(2*time.Minute, 5), action(false, actionBodyLimit, s.actionRegister))
+	g.POST("/refresh_token", limit(2*time.Second, 10), action(false, actionBodyLimit, s.actionRefresh))
 	g.POST("/logout", action(false, actionBodyLimit, s.actionLogout))
-	g.POST("/forgot_password", middleware.RateLimit(20*time.Minute, 3), action(false, actionBodyLimit, s.actionForgotPassword))
-	g.POST("/reset_password", middleware.RateLimit(time.Minute, 5), action(false, actionBodyLimit, s.actionResetPassword))
+	g.POST("/forgot_password", limit(20*time.Minute, 3), action(false, actionBodyLimit, s.actionForgotPassword))
+	g.POST("/reset_password", limit(time.Minute, 5), action(false, actionBodyLimit, s.actionResetPassword))
 
 	// ---- signed-in users ----
 	g.POST("/upload_recipe_image", action(true, uploadBodyLimit, s.actionUploadImage, withNotFound("Recipe not found")))

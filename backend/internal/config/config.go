@@ -100,13 +100,24 @@ func loadFrom(get func(string) string) (*Config, error) {
 		"JWT_SECRET":         c.JWTSecret,
 		"JWT_REFRESH_SECRET": c.JWTRefreshSecret,
 		"WEBHOOK_SECRET":     c.HasuraWebhookSecret,
+		// Hasura's admin secret is full access to the database API.
+		"HASURA_GRAPHQL_ADMIN_SECRET": c.HasuraAdminSecret,
 	} {
 		if len(v) < minSecretLen {
 			problems = append(problems, fmt.Sprintf("%s is required and must be at least %d characters", name, minSecretLen))
 		}
 	}
-	if c.JWTSecret != "" && c.JWTSecret == c.JWTRefreshSecret {
-		problems = append(problems, "JWT_SECRET and JWT_REFRESH_SECRET must differ")
+	// Each secret protects something different; sharing one turns a leak of any into a leak of all.
+	secrets := []struct{ name, value string }{
+		{"JWT_SECRET", c.JWTSecret}, {"JWT_REFRESH_SECRET", c.JWTRefreshSecret},
+		{"WEBHOOK_SECRET", c.HasuraWebhookSecret}, {"HASURA_GRAPHQL_ADMIN_SECRET", c.HasuraAdminSecret},
+	}
+	for i, a := range secrets {
+		for _, b := range secrets[i+1:] {
+			if a.value != "" && a.value == b.value {
+				problems = append(problems, a.name+" and "+b.name+" must differ")
+			}
+		}
 	}
 
 	for name, v := range map[string]string{
@@ -118,8 +129,15 @@ func loadFrom(get func(string) string) (*Config, error) {
 		if v == "" {
 			continue
 		}
-		if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		u, err := url.Parse(v)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			problems = append(problems, name+" must be an absolute http(s) URL")
+			continue
+		}
+		// Links in emails, payment redirects and the Secure refresh cookie need https; plain http is
+		// for running on your own machine only. (Hasura is reached over the private network.)
+		if name != "HASURA_GRAPHQL_ENDPOINT" && u.Scheme != "https" && !isLoopback(u.Hostname()) {
+			problems = append(problems, name+" must use https (http is only accepted for localhost)")
 		}
 	}
 
@@ -128,6 +146,10 @@ func loadFrom(get func(string) string) (*Config, error) {
 		return nil, errors.New("invalid configuration:\n  - " + strings.Join(problems, "\n  - "))
 	}
 	return c, nil
+}
+
+func isLoopback(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 func orDefault(v, d string) string {

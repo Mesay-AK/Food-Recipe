@@ -10,7 +10,7 @@ func validEnv() map[string]string {
 		"JWT_SECRET":                  strings.Repeat("a", 32),
 		"JWT_REFRESH_SECRET":          strings.Repeat("b", 32),
 		"HASURA_GRAPHQL_ENDPOINT":     "http://hasura:8080/v1/graphql",
-		"HASURA_GRAPHQL_ADMIN_SECRET": "admin",
+		"HASURA_GRAPHQL_ADMIN_SECRET": strings.Repeat("d", 32),
 		"WEBHOOK_SECRET":              strings.Repeat("c", 32),
 		"EMAIL_ADDRESS":               "a@b.co",
 		"EMAIL_SENDER_PASSWORD":       "pw",
@@ -45,6 +45,11 @@ func TestLoadRejectsBadConfig(t *testing.T) {
 		"same secrets":     func(e map[string]string) { e["JWT_REFRESH_SECRET"] = e["JWT_SECRET"] },
 		"missing hasura":   func(e map[string]string) { delete(e, "HASURA_GRAPHQL_ENDPOINT") },
 		"bad url":          func(e map[string]string) { e["FRONTEND_URL"] = "not a url" },
+		"short admin":      func(e map[string]string) { e["HASURA_GRAPHQL_ADMIN_SECRET"] = "admin" },
+		"admin = jwt":      func(e map[string]string) { e["HASURA_GRAPHQL_ADMIN_SECRET"] = e["JWT_SECRET"] },
+		"webhook = jwt":    func(e map[string]string) { e["WEBHOOK_SECRET"] = e["JWT_SECRET"] },
+		"http frontend":    func(e map[string]string) { e["FRONTEND_URL"] = "http://shop.example.com" },
+		"http return url":  func(e map[string]string) { e["CHAPA_RETURN_URL"] = "http://shop.example.com/done" },
 		"missing chapa wh": func(e map[string]string) { delete(e, "CHAPA_WEBHOOK_SECRET") },
 	}
 	for name, mutate := range cases {
@@ -67,5 +72,14 @@ func TestLoadParsesLists(t *testing.T) {
 	}
 	if len(c.TrustedProxies) != 1 {
 		t.Fatalf("%+v", c)
+	}
+}
+
+func TestPlainHTTPIsAcceptedOnlyForLocalhost(t *testing.T) {
+	env := validEnv()
+	env["FRONTEND_URL"] = "http://localhost:3000"
+	env["CHAPA_RETURN_URL"] = "http://127.0.0.1:3000/payment/return"
+	if _, err := load(env); err != nil {
+		t.Fatalf("local development must keep working: %v", err)
 	}
 }

@@ -363,12 +363,13 @@ func TestOperationalEndpoints(t *testing.T) {
 func TestLoginIsRateLimitedPerClient(t *testing.T) {
 	h := newHarness(t)
 	c := h.newClient()
-	var last int
+	var last *httptest.ResponseRecorder
 	for i := 0; i < 7; i++ {
-		last = c.act("login", map[string]string{"email": "nobody@x.co", "password": "wrong-password"}, anonymous).Code
+		last = c.act("login", map[string]string{"email": "nobody@x.co", "password": "wrong-password"}, anonymous)
 	}
-	if last != 429 {
-		t.Fatalf("7th rapid login attempt got %d, want 429", last)
+	// Hasura can only parse an action's error as {message, code}; anything else shows users "parse-failed".
+	if code, msg := actionFailure(t, last, 429); code != "too_many_requests" || msg == "" {
+		t.Fatalf("7th rapid login attempt: code=%q message=%q", code, msg)
 	}
 	// Another client is unaffected.
 	actionFailure(t, h.newClient().act("login", map[string]string{"email": "nobody@x.co", "password": "wrong-password"}, anonymous), 401)

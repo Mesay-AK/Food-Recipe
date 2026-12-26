@@ -129,7 +129,11 @@ func newStack(t *testing.T) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, err := rest.NewRouter(rest.Options{HasuraWebhookSecret: hookKey}, rest.Deps{
+	router, err := rest.NewRouter(rest.Options{
+		HasuraWebhookSecret: hookKey,
+		// Hasura is the only caller; it runs on a private (Docker) network.
+		TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"},
+	}, rest.Deps{
 		Auth:          authSvc,
 		Payments:      payment.NewService(db, chapa.New(chapa.Config{SecretKey: "sk", WebhookSecret: "w", BaseURL: fc.srv.URL}), payment.Config{ReturnURL: "https://x.test/return"}),
 		Recipes:       recipe.NewService(db, objects),
@@ -685,4 +689,44 @@ func insertRecipe(t *testing.T, ownerID, title string, images []domain.RecipeIma
 		r.Images = append(r.Images, domain.RecipeImage{ID: im.ID, RecipeID: im.RecipeID, URL: im.URL, IsFeatured: im.IsFeatured})
 	}
 	return r
+}
+
+// The frontend's server tells Hasura who the client is in X-Forwarded-For, and Hasura passes the
+// header to our handlers. Login attempts must be limited per client, not per Hasura: otherwise
+// one person's failed logins would lock everyone out, and an attacker could not be told apart.
+func TestActions_LoginLimitIsPerClientThroughHasura(t *testing.T) {
+	newStack(t)
+	login := func(client string) gqlResponse {
+		body, _ := json.Marshal(map[string]any{"query": `mutation{ login(email:"nobody@test.co", password:"wrong-password-1"){ access_token } }`})
+		req, _ := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-For", client)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out gqlResponse
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	attacker := "203.0.113.50"
+	limited := false
+	for i := 0; i < 12 && !limited; i++ {
+		res := login(attacker)
+		if len(res.Errors) > 0 && res.Errors[0].Extensions["code"] == "too_many_requests" {
+			limited = true
+		}
+	}
+	if !limited {
+		t.Fatal("repeated failed logins from one client were never limited")
+	}
+	// Somebody else is unaffected: they get an ordinary wrong-password answer, not a lockout.
+	other := login("203.0.113.51")
+	if len(other.Errors) == 0 || other.Errors[0].Extensions["code"] != "invalid_credentials" {
+		t.Fatalf("a different client was affected by the attacker's attempts: %+v", other.Errors)
+	}
 }

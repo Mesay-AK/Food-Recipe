@@ -13,6 +13,16 @@ import (
 	"golang.org/x/time/rate"
 )
 
+type limitConfig struct{ onLimited func(c *gin.Context) }
+
+// LimitOption customises RateLimit.
+type LimitOption func(*limitConfig)
+
+// OnLimited replaces the response for a refused request. The function must abort the request.
+func OnLimited(f func(c *gin.Context)) LimitOption {
+	return func(cfg *limitConfig) { cfg.onLimited = f }
+}
+
 type visitor struct {
 	limiter *rate.Limiter
 	seen    time.Time
@@ -21,7 +31,14 @@ type visitor struct {
 // RateLimit allows each client IP `burst` requests, refilling one every `every`.
 // State is in memory, so limits apply per instance. Behind a proxy, configure
 // TrustedProxies or every client will appear to share the proxy's IP.
-func RateLimit(every time.Duration, burst int) gin.HandlerFunc {
+//
+// A refused request is answered with the standard REST error unless OnLimited says otherwise
+// (Hasura actions need their own error shape).
+func RateLimit(every time.Duration, burst int, opts ...LimitOption) gin.HandlerFunc {
+	var cfg limitConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
 	var (
 		mu        sync.Mutex
 		visitors  = map[string]*visitor{}
@@ -58,6 +75,10 @@ func RateLimit(every time.Duration, burst int) gin.HandlerFunc {
 
 		if delay > 0 {
 			c.Header("Retry-After", strconv.Itoa(int(math.Ceil(delay.Seconds()))))
+			if cfg.onLimited != nil {
+				cfg.onLimited(c)
+				return
+			}
 			apierror.Write(c, http.StatusTooManyRequests, apierror.TooManyRequests, "Too many requests, try again later")
 			return
 		}

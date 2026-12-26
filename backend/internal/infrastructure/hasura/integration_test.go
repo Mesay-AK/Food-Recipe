@@ -497,13 +497,17 @@ func TestPermissions_SocialFeatures(t *testing.T) {
 	// Likes: public counts, one per person, only your own can be removed.
 	gql(t, bob.token, `mutation($id:Int!){ insert_likes_one(object:{recipe_id:$id}){recipe_id} }`, vars).ok(t)
 	gql(t, bob.token, `mutation($id:Int!){ insert_likes_one(object:{recipe_id:$id}){recipe_id} }`, vars).denied(t, "liking twice")
-	likes := gql(t, "", `query($id:Int!){ likes_aggregate(where:{recipe_id:{_eq:$id}}){aggregate{count}} }`, vars).ok(t)
-	var agg struct {
-		Aggregate struct{ Count int } `json:"aggregate"`
+	// Who liked what is private: visitors cannot read the table, and others see only their own rows.
+	// The public count comes from the like_count computed field instead.
+	gql(t, "", `query($id:Int!){ likes(where:{recipe_id:{_eq:$id}}){user_id} }`, vars).denied(t, "anonymous reading likes")
+	if n := gql(t, alice.token, `query($id:Int!){ likes(where:{recipe_id:{_eq:$id}}){user_id} }`, vars).ok(t).rows(t, "likes"); n != 0 {
+		t.Fatalf("alice can see %d of bob's likes", n)
 	}
-	json.Unmarshal(likes.Data["likes_aggregate"], &agg)
-	if agg.Aggregate.Count != 1 {
-		t.Fatalf("anonymous should see the like count: %s", likes.Data["likes_aggregate"])
+	if n := gql(t, bob.token, `query($id:Int!){ likes(where:{recipe_id:{_eq:$id}}){user_id} }`, vars).ok(t).rows(t, "likes"); n != 1 {
+		t.Fatalf("bob sees %d of his own likes", n)
+	}
+	if got := obj(t, "", `query($id:Int!){ recipes_by_pk(id:$id){ like_count } }`, vars, "recipes_by_pk"); got["like_count"] != 1.0 {
+		t.Fatalf("anonymous should see the like count: %v", got)
 	}
 	gql(t, "", `mutation($id:Int!){ insert_likes_one(object:{recipe_id:$id}){recipe_id} }`, vars).denied(t, "anonymous liking")
 	if n := gql(t, alice.token, `mutation($id:Int!){ delete_likes(where:{recipe_id:{_eq:$id}}){affected_rows} }`, vars).ok(t).affected(t, "delete_likes"); n != 0 {
