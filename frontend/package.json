@@ -38,7 +38,7 @@
     "@nuxt/test-utils": "^4.5.0",
     "@tailwindcss/vite": "^4",
     "@types/node": "^22",
-    "@vitejs/plugin-vue": "^5",
+    "@vitejs/plugin-vue": "^6",
     "@vue/test-utils": "^2",
     "eslint": "^9",
     "eslint-plugin-vue": "^9",
